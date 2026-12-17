@@ -22,6 +22,11 @@ export function artifactFileName(slug: string, version: number): string {
   return `${slug}.v${version}.md`;
 }
 
+/** Body after the frontmatter: empty, or a blank line + content with trailing whitespace trimmed. */
+export function renderBody(content: string): string {
+  return content === "" ? "" : "\n" + content.replace(/\s+$/, "") + "\n";
+}
+
 /** Serializes frontmatter. Strings are JSON-quoted, which is valid YAML and safe for any characters. */
 export function renderArtifact(meta: Omit<ArtifactMeta, "slug">, content: string): string {
   return (
@@ -30,7 +35,7 @@ export function renderArtifact(meta: Omit<ArtifactMeta, "slug">, content: string
     `type: ${JSON.stringify(meta.type)}\n` +
     `version: ${meta.version}\n` +
     "---\n" +
-    (content === "" ? "" : "\n" + content.replace(/\s+$/, "") + "\n")
+    renderBody(content)
   );
 }
 

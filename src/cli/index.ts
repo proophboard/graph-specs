@@ -14,6 +14,7 @@ import { listArtifacts } from "../core/list-artifacts.js";
 import { changeArtifactType } from "../core/change-artifact-type.js";
 import { renameArtifact } from "../core/rename-artifact.js";
 import type { MoveArtifactResult } from "../shared/types.js";
+import { changeArtifactMarkdown } from "../core/change-artifact-markdown.js";
 import { CommandError } from "../core/errors.js";
 
 const HELP = `graph-specs - organize markdown specs as a graph
@@ -31,6 +32,8 @@ Usage:
                                      Rename an artifact (new slug) and update all links to it
   graph-specs change-artifact-type <slug> --type <type-name> [--dry-run]
                                      Change the type of an artifact (new slug) and update all links to it
+  graph-specs change-artifact-markdown <slug> --content <markdown>
+                                     Replace the markdown body of an artifact (frontmatter is kept)
   graph-specs list-artifacts [--type <t>] [--q <text>] [--limit <n>] [--after <slug>] [--include-content] [--all]
                                      Print artifacts with relationships as JSON lines (one page, or all with --all);
                                      the next cursor is printed to stderr
@@ -145,6 +148,12 @@ async function main(argv: string[]): Promise<number> {
     case "change-artifact-type": {
       const index = await indexOf(cwd);
       printMove(await changeArtifactType(index.specsRoot, { slug: args[0], type: values.type, dryRun: values["dry-run"] }));
+      return 0;
+    }
+    case "change-artifact-markdown": {
+      const index = await indexOf(cwd);
+      const artifact = await changeArtifactMarkdown(index.specsRoot, { slug: args[0], content: values.content });
+      console.log(`Changed markdown of "${artifact.name}" (artifacts/${artifact.file})`);
       return 0;
     }
     case "list-artifacts": {

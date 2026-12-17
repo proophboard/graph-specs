@@ -50,7 +50,7 @@ Relationships are sorted by direction, slug, label.
 relationships in memory. Because incoming relationships come from other artifacts' files, the reverse map is
 rebuilt whenever any file changes.
 
-Each query first calls `refresh()`, which lists the artifacts directory and compares mtime and size of every file
+Each query first calls `refresh()`, which lists the artifacts directory and compares mtime, size and inode of every file
 with the cached values. Only new or changed files are read again, so correctness does not depend on file system
 events (a `git checkout` may be missed by the watcher). The server keeps one index for its lifetime; the CLI
 creates one per call and reuses its snapshot for 60 seconds, so `--all` pages are consistent. A cold index with

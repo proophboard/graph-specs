@@ -121,6 +121,28 @@ Content-Type: application/json
 Responses: `201` with `{ name, slug, type, version, file }`, `400` invalid input or unknown type, `409` artifact
 exists, `415` wrong content type.
 
+## Change Artifact Markdown
+
+Core: `changeArtifactMarkdown(specsRoot, { slug, content })` in `src/core/change-artifact-markdown.ts`.
+
+Replaces the markdown body of the **latest version** of an artifact. The frontmatter is kept exactly as it is, and
+older versions are not touched. The file is written via temp file + atomic rename. `content: ""` clears the body;
+trailing whitespace is trimmed, like in Add Artifact. Unknown artifact: `not-found`.
+
+The command does not parse or update anything else. Relationships are derived from the links in the new content
+the next time an artifact is read: every query validates the cache against the files (mtime, size and inode) and
+re-parses what changed. This also covers edits made outside graph-specs, e.g. in an editor or by `git checkout`.
+
+```sh
+npx @proophboard/graph-specs change-artifact-markdown entity-a --content "# New body"
+```
+
+```
+POST /api/commands/change-artifact-markdown   { "slug": "entity-a", "content": "# New body" }
+```
+
+Responses: `200` with `{ name, slug, type, version, file }`, `400` invalid input, `404` unknown artifact.
+
 ## Rename Artifact and Change Artifact Type
 
 Core: `renameArtifact(specsRoot, { slug, name, dryRun? })` and `changeArtifactType(specsRoot, { slug, type, dryRun? })`,

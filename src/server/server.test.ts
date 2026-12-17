@@ -137,6 +137,11 @@ describe("move commands over HTTP", () => {
     expect(await changed.json()).toMatchObject({ newSlug: "event-c", type: "Event" });
     expect(await readFile(join(root, "artifacts", "entity-a.v1.md"), "utf8")).toContain("/artifacts/event-c");
 
+    const edited = await cmd("change-artifact-markdown", { slug: "entity-a", content: "no links now" });
+    expect(edited.status).toBe(200);
+    const after = await (await fetch(`http://127.0.0.1:${running.port}/api/artifacts/event-c`)).json();
+    expect(after.relationships).toEqual([]);
+
     expect((await cmd("rename-artifact", { slug: "nope", name: "X" })).status).toBe(404);
     expect((await cmd("rename-artifact", { slug: "entity-a", name: "A" })).status).toBe(400);
     expect((await cmd("change-artifact-type", { slug: "entity-a", type: "Nope" })).status).toBe(400);

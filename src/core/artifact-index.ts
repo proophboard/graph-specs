@@ -11,6 +11,8 @@ export interface IndexEntry {
   file: string;
   mtimeMs: number;
   size: number;
+  /** Changes when a file is replaced by a rename (atomic writes), even if mtime and size look the same. */
+  ino: number;
   links: ParsedLink[];
 }
 
@@ -26,7 +28,7 @@ const BATCH = 64;
 
 /**
  * In-memory index of the latest version of every artifact, with the relationships derived from the
- * links in their markdown. Every query calls `refresh()`, which validates each file by mtime and size, so
+ * links in their markdown. Every query calls `refresh()`, which validates each file by mtime, size and inode, so
  * the cache is correct even when file system events were missed (e.g. after a `git checkout`). Only new or
  * changed files are re-read.
  */
@@ -107,7 +109,7 @@ export class ArtifactIndex {
     }
 
     const next = new Map<string, IndexEntry>();
-    const toLoad: { slug: string; file: string; version: number; mtimeMs: number; size: number }[] = [];
+    const toLoad: { slug: string; file: string; version: number; mtimeMs: number; size: number; ino: number }[] = [];
     let changed = false;
     for (const [slug, { file, version }] of latest) {
       let s;
@@ -117,10 +119,10 @@ export class ArtifactIndex {
         continue; // vanished between readdir and stat
       }
       const cached = this.entries.get(slug);
-      if (cached && cached.file === file && cached.mtimeMs === s.mtimeMs && cached.size === s.size) {
+      if (cached && cached.file === file && cached.mtimeMs === s.mtimeMs && cached.size === s.size && cached.ino === s.ino) {
         next.set(slug, cached);
       } else {
-        toLoad.push({ slug, file, version, mtimeMs: s.mtimeMs, size: s.size });
+        toLoad.push({ slug, file, version, mtimeMs: s.mtimeMs, size: s.size, ino: s.ino });
       }
     }
     for (let i = 0; i < toLoad.length; i += BATCH) {
@@ -136,6 +138,7 @@ export class ArtifactIndex {
               file: item.file,
               mtimeMs: item.mtimeMs,
               size: item.size,
+              ino: item.ino,
               links: extractArtifactLinks(body).filter((l) => l.slug !== item.slug), // no self-links
             });
           } catch {

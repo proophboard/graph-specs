@@ -33,6 +33,11 @@ export function splitFrontmatter(text: string): Frontmatter {
   return { data, body: text.slice(match[0].length).replace(/^\r?\n/, "") };
 }
 
+/** The frontmatter block including its closing line, exactly as written; "" if there is none. */
+export function frontmatterBlock(text: string): string {
+  return /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)?.[0] ?? "";
+}
+
 export interface ParsedLink {
   /** Slug of the linked artifact. */
   slug: string;
