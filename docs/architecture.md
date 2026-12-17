@@ -30,6 +30,7 @@ minimal WebSocket implementation in `src/server/websocket.ts`. Because React is 
 |----------|-------------|
 | `GET /api/specs` | List of `{ path }` for all `.md` files (ignores dot-dirs, `node_modules`, `dist`). |
 | `POST /api/commands/<name>` | Invoke a core command, see [commands](commands.md). |
+| `GET /api/artifacts`, `GET /api/artifacts/<slug>` | Paged artifact queries with relationships, see [commands](commands.md). |
 | `GET /api/specs/<path>` | `{ path, content }` of one markdown file. Path traversal is rejected. |
 | `WS /ws` | Server pushes `{type:"hello"}` and `{type:"changed", path}` events. |
 

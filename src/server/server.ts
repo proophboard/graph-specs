@@ -5,6 +5,10 @@ import { fileURLToPath } from "node:url";
 import { listSpecs, readSpec, watchSpecs } from "../core/specs.js";
 import { addArtifactType } from "../core/add-artifact-type.js";
 import { updateArtifactType } from "../core/update-artifact-type.js";
+import { addArtifact } from "../core/add-artifact.js";
+import { ArtifactIndex } from "../core/artifact-index.js";
+import { getArtifact } from "../core/get-artifact.js";
+import { listArtifacts } from "../core/list-artifacts.js";
 import { CommandError } from "../core/errors.js";
 import { WebSocketHub } from "./websocket.js";
 import type { ServerEvent } from "../shared/types.js";
@@ -38,6 +42,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 
 /** Core commands exposed over HTTP as POST /api/commands/<name>. */
 const COMMANDS: Record<string, { status: number; run: (root: string, input: object) => Promise<unknown> }> = {
+  "add-artifact": { status: 201, run: addArtifact },
   "add-artifact-type": { status: 201, run: addArtifactType },
   "update-artifact-type": { status: 200, run: updateArtifactType },
 };
@@ -68,6 +73,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     options.webDir ?? join(dirname(fileURLToPath(import.meta.url)), "..", "web"),
   );
   const hub = new WebSocketHub();
+  // One long-lived index: queries only re-read files whose mtime/size changed.
+  const index = new ArtifactIndex(root);
 
   const server = createServer(async (req, res) => {
     try {
@@ -80,6 +87,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       if (pathname.startsWith("/api/specs/")) {
         const doc = await readSpec(root, pathname.slice("/api/specs/".length));
         return doc ? sendJson(res, 200, doc) : sendJson(res, 404, { error: "not found" });
+      }
+      if (pathname === "/api/artifacts" || pathname.startsWith("/api/artifacts/")) {
+        if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
+        try {
+          if (pathname === "/api/artifacts") {
+            return sendJson(res, 200, await listArtifacts(index, Object.fromEntries(url.searchParams)));
+          }
+          return sendJson(res, 200, await getArtifact(index, { slug: pathname.slice("/api/artifacts/".length) }));
+        } catch (err) {
+          if (err instanceof CommandError) return sendJson(res, ERROR_STATUS[err.code], { error: err.message });
+          throw err;
+        }
       }
       const command = pathname.match(/^\/api\/commands\/([a-z-]+)$/)?.[1];
       const handler = command ? COMMANDS[command] : undefined;

@@ -7,6 +7,10 @@ import { CONFIG_FILE, loadConfig, resolveSpecsRoot } from "../core/config.js";
 import { initSpecs } from "../core/init.js";
 import { addArtifactType } from "../core/add-artifact-type.js";
 import { updateArtifactType } from "../core/update-artifact-type.js";
+import { addArtifact } from "../core/add-artifact.js";
+import { ArtifactIndex } from "../core/artifact-index.js";
+import { getArtifact } from "../core/get-artifact.js";
+import { listArtifacts } from "../core/list-artifacts.js";
 import { CommandError } from "../core/errors.js";
 
 const HELP = `graph-specs - organize markdown specs as a graph
@@ -18,6 +22,12 @@ Usage:
                                      Add an artifact type (writes specs/types/<kebab-name>.json)
   graph-specs update-artifact-type --name <name> [--color <#hex>] [--icon <LucideIconName>]
                                      Update color and/or icon of an existing artifact type
+  graph-specs add-artifact --name <name> --type <type-name> [--content <markdown>]
+                                     Add an artifact (writes specs/artifacts/<type>-<name>.v1.md)
+  graph-specs list-artifacts [--type <t>] [--q <text>] [--limit <n>] [--after <slug>] [--include-content] [--all]
+                                     Print artifacts with relationships as JSON lines (one page, or all with --all);
+                                     the next cursor is printed to stderr
+  graph-specs get-artifact <slug>    Print one artifact with content and relationships as JSON
   graph-specs help                   Show this help
 `;
 
@@ -55,6 +65,13 @@ async function serve(cwd: string, port: number): Promise<number> {
   return -1; // keep running
 }
 
+async function indexOf(cwd: string): Promise<ArtifactIndex> {
+  const config = await loadConfig(cwd);
+  if (!config) throw new Error(`No ${CONFIG_FILE} found in ${cwd}. Run \`graph-specs init\` first.`);
+  // Short-lived process: validate the files once, so all pages of --all come from one snapshot.
+  return new ArtifactIndex(resolveSpecsRoot(cwd, config), 60_000);
+}
+
 async function main(argv: string[]): Promise<number> {
   const { positionals, values } = parseArgs({
     args: argv,
@@ -64,9 +81,16 @@ async function main(argv: string[]): Promise<number> {
       name: { type: "string" },
       color: { type: "string" },
       icon: { type: "string" },
+      type: { type: "string" },
+      content: { type: "string" },
+      q: { type: "string" },
+      limit: { type: "string" },
+      after: { type: "string" },
+      "include-content": { type: "boolean" },
+      all: { type: "boolean" },
     },
   });
-  const [command = "serve"] = positionals;
+  const [command = "serve", ...args] = positionals;
   const cwd = resolve(".");
 
   switch (command) {
@@ -89,6 +113,38 @@ async function main(argv: string[]): Promise<number> {
       const { name, color, icon } = values;
       const type = await updateArtifactType(resolveSpecsRoot(cwd, config), { name, color, icon });
       console.log(`Updated artifact type "${type.name}" (types/${type.file})`);
+      return 0;
+    }
+    case "add-artifact": {
+      const config = await loadConfig(cwd);
+      if (!config) throw new Error(`No ${CONFIG_FILE} found in ${cwd}. Run \`graph-specs init\` first.`);
+      const { name, type, content } = values;
+      const artifact = await addArtifact(resolveSpecsRoot(cwd, config), { name, type, content });
+      console.log(`Added artifact "${artifact.name}" (artifacts/${artifact.file})`);
+      return 0;
+    }
+    case "list-artifacts": {
+      const index = await indexOf(cwd);
+      let after: string | undefined = values.after;
+      for (;;) {
+        const page = await listArtifacts(index, {
+          type: values.type,
+          q: values.q,
+          limit: values.limit,
+          after,
+          includeContent: values["include-content"],
+        });
+        for (const item of page.items) console.log(JSON.stringify(item));
+        if (!values.all || !page.nextCursor) {
+          if (page.nextCursor) console.error(`next: --after ${page.nextCursor}`);
+          return 0;
+        }
+        after = page.nextCursor;
+      }
+    }
+    case "get-artifact": {
+      const artifact = await getArtifact(await indexOf(cwd), { slug: args[0] });
+      console.log(JSON.stringify(artifact, null, 2));
       return 0;
     }
     case "help":

@@ -60,3 +60,54 @@ describe("POST /api/commands/update-artifact-type", () => {
     expect((await update({ name: "Order", newName: "X" })).status).toBe(400);
   });
 });
+
+describe("POST /api/commands/add-artifact", () => {
+  const add = (body: unknown) =>
+    fetch(`http://127.0.0.1:${running.port}/api/commands/add-artifact`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("creates v1, rejects duplicates (409) and unknown types (400)", async () => {
+    await post(JSON.stringify({ name: "Entity", color: "#ff0000", icon: "Box" }));
+    const created = await add({ name: "Order", type: "Entity", content: "Hello" });
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({ slug: "entity-order", version: 1, file: "entity-order.v1.md" });
+    expect(await readFile(join(root, "artifacts", "entity-order.v1.md"), "utf8")).toContain("Hello");
+    expect((await add({ name: "order", type: "Entity" })).status).toBe(409);
+    expect((await add({ name: "Other", type: "Nope" })).status).toBe(400);
+  });
+});
+
+describe("GET /api/artifacts", () => {
+  const get = (path: string) => fetch(`http://127.0.0.1:${running.port}${path}`);
+  const add = (body: unknown) =>
+    fetch(`http://127.0.0.1:${running.port}/api/commands/add-artifact`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("pages, returns relationships, and maps errors", async () => {
+    await post(JSON.stringify({ name: "Entity", color: "#ff0000", icon: "Box" }));
+    await add({ name: "B", type: "Entity" });
+    await add({ name: "A", type: "Entity", content: '[b](/artifacts/entity-b "-> knows")' });
+
+    const page = await (await get("/api/artifacts?limit=1")).json();
+    expect(page.items.map((i: { slug: string }) => i.slug)).toEqual(["entity-a"]);
+    expect(page.nextCursor).toBe("entity-a");
+    expect(page.items[0].relationships).toEqual([
+      { direction: "outgoing", label: "knows", slug: "entity-b", exists: true },
+    ]);
+
+    const next = await (await get(`/api/artifacts?limit=1&after=${page.nextCursor}`)).json();
+    expect(next.items[0].relationships[0]).toMatchObject({ direction: "incoming", slug: "entity-a" });
+    expect(next.nextCursor).toBeNull();
+
+    const one = await (await get("/api/artifacts/entity-a")).json();
+    expect(one.content).toContain("entity-b");
+    expect((await get("/api/artifacts/nope")).status).toBe(404);
+    expect((await get("/api/artifacts?limit=0")).status).toBe(400);
+  });
+});

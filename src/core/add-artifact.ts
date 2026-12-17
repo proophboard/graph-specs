@@ -1,0 +1,105 @@
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { ArtifactMeta, ArtifactType } from "../shared/types.js";
+import { toKebabCase } from "./add-artifact-type.js";
+import { CommandError } from "./errors.js";
+
+export interface AddArtifactInput {
+  name?: unknown;
+  /** Name of an existing artifact type. */
+  type?: unknown;
+  /** Markdown body (the spec). Optional. */
+  content?: unknown;
+}
+
+/** `<type-kebab>-<name-kebab>`, e.g. type "Entity" + name "Order Item" -> "entity-order-item" */
+export function artifactSlug(typeName: string, artifactName: string): string {
+  return `${toKebabCase(typeName)}-${toKebabCase(artifactName)}`;
+}
+
+/** `<slug>.v<version>.md` */
+export function artifactFileName(slug: string, version: number): string {
+  return `${slug}.v${version}.md`;
+}
+
+/** Serializes frontmatter. Strings are JSON-quoted, which is valid YAML and safe for any characters. */
+export function renderArtifact(meta: Omit<ArtifactMeta, "slug">, content: string): string {
+  return (
+    "---\n" +
+    `name: ${JSON.stringify(meta.name)}\n` +
+    `type: ${JSON.stringify(meta.type)}\n` +
+    `version: ${meta.version}\n` +
+    "---\n" +
+    (content === "" ? "" : "\n" + content.replace(/\s+$/, "") + "\n")
+  );
+}
+
+/** Finds a type by name (compared as kebab-case, like the type file name). Returns null if missing. */
+async function findType(specsRoot: string, typeName: string): Promise<ArtifactType | null> {
+  try {
+    const text = await readFile(join(specsRoot, "types", `${toKebabCase(typeName)}.json`), "utf8");
+    return JSON.parse(text) as ArtifactType;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+async function slugExists(artifactsDir: string, slug: string): Promise<boolean> {
+  let files: string[];
+  try {
+    files = await readdir(artifactsDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw err;
+  }
+  const versioned = new RegExp(`^${slug}\\.v\\d+\\.md$`);
+  return files.some((f) => versioned.test(f));
+}
+
+/**
+ * Command: Add Artifact.
+ * Writes `<specsRoot>/artifacts/<slug>.v1.md` with frontmatter (name, type, version) and the content.
+ * The slug is `<type-kebab>-<name-kebab>`. Rejects if the artifact type does not exist or an artifact
+ * with the same slug already exists (in any version).
+ */
+export async function addArtifact(
+  specsRoot: string,
+  input: AddArtifactInput,
+): Promise<ArtifactMeta & { file: string }> {
+  const { name, type: typeInput, content = "" } = input;
+  if (typeof name !== "string" || toKebabCase(name) === "") {
+    throw new CommandError("validation", "name is required and must contain letters or digits");
+  }
+  if (typeof typeInput !== "string" || toKebabCase(typeInput) === "") {
+    throw new CommandError("validation", "type is required");
+  }
+  if (typeof content !== "string") {
+    throw new CommandError("validation", "content must be a string");
+  }
+
+  const type = await findType(specsRoot, typeInput);
+  if (!type) {
+    throw new CommandError("validation", `Artifact type "${typeInput}" does not exist`);
+  }
+
+  const slug = artifactSlug(type.name, name);
+  const version = 1;
+  const file = artifactFileName(slug, version);
+  const dir = join(specsRoot, "artifacts");
+  const conflict = () =>
+    new CommandError("conflict", `An artifact named "${name.trim()}" already exists (slug "${slug}")`);
+
+  if (await slugExists(dir, slug)) throw conflict();
+  await mkdir(dir, { recursive: true });
+  try {
+    // "wx": never overwrite, even if a concurrent call created the file after the check above.
+    await writeFile(join(dir, file), renderArtifact({ name: name.trim(), type: type.name, version }, content), {
+      flag: "wx",
+    });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") throw conflict();
+    throw err;
+  }
+  return { name: name.trim(), slug, type: type.name, version, file };
+}

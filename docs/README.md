@@ -11,4 +11,4 @@ Organize markdown specs as a graph. A single npm package with three components:
 
 Shared types live in `src/shared` (types only, importable by server and web).
 
-See [configuration](configuration.md), [ADRs](adrs/0001-spec-handling-in-service-layer.md), [commands](commands.md), [architecture](architecture.md), [development](development.md) and [testing](testing.md).
+See [configuration](configuration.md), [ADRs](adrs/0001-spec-handling-in-service-layer.md), [commands and queries](commands.md), [artifact linking](artifact-linking.md), [architecture](architecture.md), [development](development.md) and [testing](testing.md).

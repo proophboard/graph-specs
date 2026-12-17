@@ -1,4 +1,4 @@
-# Commands
+# Commands and queries
 
 Commands are implemented once in `src/core/` and exposed by both the CLI and the web server
 (see [ADR 1](adrs/0001-spec-handling-in-service-layer.md)). Expected failures are thrown as `CommandError`
@@ -73,3 +73,96 @@ Content-Type: application/json
 ```
 
 Responses: `200` with `{ name, color, icon, file }`, `400` invalid input, `404` unknown type, `415` wrong content type.
+
+## Add Artifact
+
+Core: `addArtifact(specsRoot, input)` in `src/core/add-artifact.ts`.
+
+An artifact is a markdown file with frontmatter and arbitrary content (the spec). It is written to
+`<specsRoot>/artifacts/<slug>.v<version>.md`, where `slug` is `<type-kebab-case>-<name-kebab-case>`
+(type `Entity` + name `Order Item` -> `entity-order-item.v1.md`). Add Artifact always starts with version 1:
+
+```markdown
+---
+name: "Order Item"
+type: "Entity"
+version: 1
+---
+
+# Order Item
+
+Free-form spec content.
+```
+
+| Field | Rules |
+|-------|-------|
+| `name` | Required. The slug must not exist yet, in any version: `Order Item`, `order-item` and `OrderItem` conflict within the same type. The same name under a different type gets a different slug and is allowed. |
+| `type` | Required. Name of an existing [artifact type](#add-artifact-type) (matched like the type file name, case-insensitive). The canonical name from the type file is stored. |
+| `content` | Optional markdown body. Trailing whitespace is trimmed. |
+
+Frontmatter values are JSON-quoted strings (valid YAML), so names with `:`, `#` or quotes are safe.
+An unknown type fails with `validation`, an existing slug with `conflict`.
+
+### CLI
+
+```sh
+npx @proophboard/graph-specs add-artifact --name "Order Item" --type Entity --content "# Order Item"
+```
+
+### HTTP
+
+```
+POST /api/commands/add-artifact
+Content-Type: application/json
+
+{ "name": "Order Item", "type": "Entity", "content": "# Order Item" }
+```
+
+Responses: `201` with `{ name, slug, type, version, file }`, `400` invalid input or unknown type, `409` artifact
+exists, `415` wrong content type.
+
+# Queries
+
+Queries read artifacts through the `ArtifactIndex` cache and attach their
+[relationships](artifact-linking.md). They return the latest version of each artifact.
+
+## List Artifacts
+
+Core: `listArtifacts(index, input)` in `src/core/list-artifacts.ts`. Sorted by slug, paged with a keyset cursor:
+`after` is the slug of the last item of the previous page, so pages stay stable when artifacts are added or removed
+between requests.
+
+| Parameter | Description |
+|-----------|-------------|
+| `limit` | Page size, 1..500, default 50. |
+| `after` | Cursor: `nextCursor` of the previous page. |
+| `type` | Only artifacts of this type (name; matched like a file name). |
+| `q` | Case-insensitive substring of name or slug. |
+| `includeContent` | `true` to include the markdown body (without frontmatter). Default `false`. |
+
+Result: `{ items: [{ name, slug, type, version, file, relationships, content? }], nextCursor }`. `nextCursor` is
+`null` on the last page.
+
+```sh
+npx @proophboard/graph-specs list-artifacts --type Event --limit 20      # JSON lines, cursor on stderr
+npx @proophboard/graph-specs list-artifacts --after event-todo-added
+npx @proophboard/graph-specs list-artifacts --all --include-content      # walk all pages
+```
+
+```
+GET /api/artifacts?type=Event&limit=20&after=event-todo-added
+```
+
+## Get Artifact
+
+Core: `getArtifact(index, { slug })`. Returns one artifact with `content` and `relationships`; `not-found` if unknown.
+
+```sh
+npx @proophboard/graph-specs get-artifact component-sidebar
+```
+
+```
+GET /api/artifacts/component-sidebar
+```
+
+Both queries respond with `400` for invalid parameters and `GET` only (`405` otherwise).

@@ -1,0 +1,178 @@
+import { readFile, readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
+import type { Relationship } from "../shared/types.js";
+import { extractArtifactLinks, splitFrontmatter, type ParsedLink } from "./markdown.js";
+
+export interface IndexEntry {
+  slug: string;
+  name: string;
+  type: string;
+  version: number;
+  file: string;
+  mtimeMs: number;
+  size: number;
+  links: ParsedLink[];
+}
+
+interface Edge {
+  from: string;
+  to: string;
+  label: string;
+}
+
+const FILE_NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.v(\d+)\.md$/;
+const BATCH = 64;
+
+/**
+ * In-memory index of the latest version of every artifact, with the relationships derived from the
+ * links in their markdown. Every query calls `refresh()`, which validates each file by mtime and size, so
+ * the cache is correct even when file system events were missed (e.g. after a `git checkout`). Only new or
+ * changed files are re-read.
+ */
+export class ArtifactIndex {
+  private entries = new Map<string, IndexEntry>();
+  private sorted: IndexEntry[] = [];
+  private byFrom = new Map<string, Edge[]>();
+  private byTo = new Map<string, Edge[]>();
+  private chain: Promise<unknown> = Promise.resolve();
+
+  private refreshedAt = -Infinity;
+
+  /**
+   * @param maxAgeMs a refresh is skipped if the last one finished less than this long ago. Default 0: always
+   *   validate. Short-lived callers (the CLI) use a larger value to get one consistent snapshot.
+   */
+  constructor(
+    readonly specsRoot: string,
+    private readonly maxAgeMs = 0,
+  ) {}
+
+  /** Brings the index up to date with the file system. Concurrent calls are serialized. */
+  refresh(): Promise<void> {
+    const run = this.chain.then(async () => {
+      if (this.maxAgeMs > 0 && Date.now() - this.refreshedAt < this.maxAgeMs) return;
+      await this.doRefresh();
+      this.refreshedAt = Date.now();
+    });
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
+  /** All artifacts (latest versions), sorted by slug. Call `refresh()` first. */
+  all(): readonly IndexEntry[] {
+    return this.sorted;
+  }
+
+  get(slug: string): IndexEntry | undefined {
+    return this.entries.get(slug);
+  }
+
+  relationshipsOf(slug: string): Relationship[] {
+    const outgoing = (this.byFrom.get(slug) ?? []).map(
+      (e): Relationship => ({ direction: "outgoing", label: e.label, slug: e.to, exists: this.entries.has(e.to) }),
+    );
+    const incoming = (this.byTo.get(slug) ?? []).map(
+      (e): Relationship => ({ direction: "incoming", label: e.label, slug: e.from, exists: this.entries.has(e.from) }),
+    );
+    return [...outgoing, ...incoming].sort(
+      (a, b) =>
+        a.direction.localeCompare(b.direction) || compare(a.slug, b.slug) || compare(a.label, b.label),
+    );
+  }
+
+  /** Markdown body (without frontmatter) of the indexed version. */
+  async readContent(entry: IndexEntry): Promise<string> {
+    return splitFrontmatter(await readFile(join(this.specsRoot, "artifacts", entry.file), "utf8")).body;
+  }
+
+  private async doRefresh(): Promise<void> {
+    const dir = join(this.specsRoot, "artifacts");
+    let files: string[];
+    try {
+      files = await readdir(dir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      files = [];
+    }
+
+    // latest version per slug
+    const latest = new Map<string, { file: string; version: number }>();
+    for (const file of files) {
+      const m = FILE_NAME.exec(file);
+      if (!m) continue;
+      const slug = m[1] as string;
+      const version = Number(m[2]);
+      if (version > (latest.get(slug)?.version ?? 0)) latest.set(slug, { file, version });
+    }
+
+    const next = new Map<string, IndexEntry>();
+    const toLoad: { slug: string; file: string; version: number; mtimeMs: number; size: number }[] = [];
+    let changed = false;
+    for (const [slug, { file, version }] of latest) {
+      let s;
+      try {
+        s = await stat(join(dir, file));
+      } catch {
+        continue; // vanished between readdir and stat
+      }
+      const cached = this.entries.get(slug);
+      if (cached && cached.file === file && cached.mtimeMs === s.mtimeMs && cached.size === s.size) {
+        next.set(slug, cached);
+      } else {
+        toLoad.push({ slug, file, version, mtimeMs: s.mtimeMs, size: s.size });
+      }
+    }
+    for (let i = 0; i < toLoad.length; i += BATCH) {
+      await Promise.all(
+        toLoad.slice(i, i + BATCH).map(async (item) => {
+          try {
+            const { data, body } = splitFrontmatter(await readFile(join(dir, item.file), "utf8"));
+            next.set(item.slug, {
+              slug: item.slug,
+              name: typeof data.name === "string" ? data.name : item.slug,
+              type: typeof data.type === "string" ? data.type : "",
+              version: item.version,
+              file: item.file,
+              mtimeMs: item.mtimeMs,
+              size: item.size,
+              links: extractArtifactLinks(body).filter((l) => l.slug !== item.slug), // no self-links
+            });
+          } catch {
+            /* vanished between stat and read; picked up on the next refresh */
+          }
+        }),
+      );
+    }
+    changed = toLoad.length > 0 || next.size !== this.entries.size;
+    if (!changed) return;
+
+    this.entries = next;
+    this.sorted = [...next.values()].sort((a, b) => compare(a.slug, b.slug));
+    this.rebuildEdges();
+  }
+
+  /** Turns the links of all artifacts into edges (source -[label]-> target), deduplicated. */
+  private rebuildEdges(): void {
+    const edges = new Map<string, Edge>();
+    for (const entry of this.sorted) {
+      for (const link of entry.links) {
+        const edge: Edge =
+          link.direction === "outgoing"
+            ? { from: entry.slug, to: link.slug, label: link.label }
+            : { from: link.slug, to: entry.slug, label: link.label };
+        edges.set(`${edge.from}\0${edge.to}\0${edge.label}`, edge);
+      }
+    }
+    this.byFrom = new Map();
+    this.byTo = new Map();
+    for (const edge of edges.values()) {
+      (this.byFrom.get(edge.from) ?? this.byFrom.set(edge.from, []).get(edge.from)!).push(edge);
+      (this.byTo.get(edge.to) ?? this.byTo.set(edge.to, []).get(edge.to)!).push(edge);
+    }
+  }
+}
+
+/** Plain code point comparison, so ordering is the same everywhere. */
+export function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
