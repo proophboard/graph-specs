@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRightLeft, Check, Pencil, Shapes, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowRightLeft, Check, Pencil, Plus, Shapes, Trash2, X } from "lucide-react";
 import type { DeleteArtifactResult } from "../shared/types";
 import { api, errorMessage, type ArtifactDetail } from "./api";
 import { useData } from "./data";
 import { Graph } from "./Graph";
 import { TypeBadge, TypeChip } from "./icons";
-import { MarkdownPanel } from "./MarkdownPanel";
+import { MarkdownPanel, type MarkdownPanelHandle } from "./MarkdownPanel";
+import { NewArtifactDialog } from "./NewArtifactDialog";
 import { navigate } from "./route";
 import { useToast } from "./toast";
 import { TypeSelect } from "./TypeSelect";
@@ -15,6 +16,23 @@ const open = (slug: string | null, replace = false) => navigate({ view: "artifac
 
 export function ArtifactsView({ selected }: { selected: string | null }) {
   const { artifacts, bySlug, types, loaded, error } = useData();
+  const [creating, setCreating] = useState(false);
+  const panelRef = useRef<MarkdownPanelHandle>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "n" && !e.shiftKey && !e.altKey) {
+        const active = document.activeElement as HTMLElement | null;
+        // Don't steal from Monaco editor or any input/textarea
+        if (active?.closest?.(".md-editor, dialog")) return;
+        if (active?.tagName === "INPUT" || active?.tagName === "TEXTAREA") return;
+        e.preventDefault();
+        setCreating(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // By default the first artifact the server returns is focused. Unknown slugs (deleted, renamed) fall back to it.
   const focus = selected ? bySlug.get(selected) : undefined;
@@ -30,7 +48,9 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
         {error && <p className="error-text" style={{ padding: 16 }}>Could not load artifacts: {error}</p>}
         <div className="canvas">
           {focus ? (
-            <Graph focus={focus} onFocus={(slug) => open(slug)} />
+            <Graph focus={focus} onFocus={(slug) => open(slug)} onFocusRequest={() => {
+              panelRef.current?.startEditing();
+            }} />
           ) : (
             loaded &&
             !first && (
@@ -46,16 +66,36 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
           )}
         </div>
       </section>
-      {focus && <ArtifactSidebar key={focus.slug} slug={focus.slug} />}
+      {focus && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} onFocusGraph={() => {
+        document.querySelector<HTMLElement>(".graph")?.focus();
+      }} />}
+      {creating && <NewArtifactDialog onClose={() => setCreating(false)} />}
     </>
   );
 }
 
-function ArtifactSidebar({ slug }: { slug: string }) {
+function ArtifactSidebar({ slug, panelRef, onFocusGraph }: {
+  slug: string;
+  panelRef: React.RefObject<MarkdownPanelHandle | null>;
+  onFocusGraph?: () => void;
+}) {
   const { version, bySlug, typeFor, refresh } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"rename" | "type" | "delete" | null>(null);
+
+  // Esc inside the sidebar (but not inside a dialog) returns focus to the graph.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest?.("dialog")) return;
+      if (active?.closest?.(".md-editor")) return; // Monaco handles its own Esc
+      onFocusGraph?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onFocusGraph]);
 
   // Reload whenever the data changed (our own saves, other processes), so the view never shows stale markdown.
   useEffect(() => {
@@ -100,6 +140,7 @@ function ArtifactSidebar({ slug }: { slug: string }) {
         {loadError && <p className="error-text">{loadError}</p>}
         {detail && (
           <MarkdownPanel
+            ref={panelRef}
             key={slug}
             slug={slug}
             content={detail.content}

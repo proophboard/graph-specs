@@ -1,4 +1,4 @@
-import { createElement, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { createElement, forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Pencil, Save } from "lucide-react";
@@ -38,6 +38,15 @@ export function lineOfClick(target: EventTarget | null, root: HTMLElement): numb
   return 1;
 }
 
+export interface MarkdownPanelHandle {
+  /** Start editing (focus the Monaco editor). */
+  startEditing: () => void;
+  /** True while the editor is mounted. */
+  isEditing: () => boolean;
+  /** Move focus to the Edit button (for keyboard return after Ctrl+D). */
+  focusEditButton: () => void;
+}
+
 interface Props {
   slug: string;
   /** Markdown body as stored on disk. */
@@ -54,7 +63,10 @@ interface Props {
  * or the Edit button switches to Monaco. Changes are saved automatically while typing; Save (or Ctrl+S) saves
  * right away and returns to the view. Mount one per artifact (key by slug): leaving flushes unsaved changes.
  */
-export function MarkdownPanel({ slug, content, onSaved, onOpenArtifact, isKnown }: Props) {
+export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function MarkdownPanel(
+  { slug, content, onSaved, onOpenArtifact, isKnown }: Props,
+  ref: React.ForwardedRef<MarkdownPanelHandle>,
+) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [startLine, setStartLine] = useState(1);
@@ -62,6 +74,7 @@ export function MarkdownPanel({ slug, content, onSaved, onOpenArtifact, isKnown 
   const [diskChanged, setDiskChanged] = useState(false);
   const [replacement, setReplacement] = useState({ n: 0, text: "" });
 
+  const editButtonRef = useRef<HTMLButtonElement>(null);
   const draft = useRef(content);
   const onDisk = useRef(norm(content)); // what we know to be stored
   const chain = useRef<Promise<void>>(Promise.resolve());
@@ -131,6 +144,12 @@ export function MarkdownPanel({ slug, content, onSaved, onOpenArtifact, isKnown 
     setEditing(false);
   };
 
+  useImperativeHandle(ref, () => ({
+    startEditing: () => startEditing(1),
+    isEditing: () => editing,
+    focusEditButton: () => editButtonRef.current?.focus(),
+  }), [editing, startEditing]);
+
   const components = useMemo<Components>(
     () => ({
       ...lineAwareComponents(),
@@ -180,7 +199,7 @@ export function MarkdownPanel({ slug, content, onSaved, onOpenArtifact, isKnown 
             <Save size={14} aria-hidden /> Save
           </button>
         ) : (
-          <button type="button" className="btn sm" onClick={() => startEditing(1)}>
+          <button ref={editButtonRef} type="button" className="btn sm" onClick={() => startEditing(1)}>
             <Pencil size={14} aria-hidden /> Edit
           </button>
         )}
@@ -233,4 +252,4 @@ export function MarkdownPanel({ slug, content, onSaved, onOpenArtifact, isKnown 
       )}
     </div>
   );
-}
+});

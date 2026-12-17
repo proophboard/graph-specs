@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ArtifactSummary } from "../shared/types";
 import { buildGraph, type Neighbor } from "./graph-model";
 import { useData } from "./data";
@@ -22,11 +22,83 @@ interface EdgeShape {
  * Focused artifact in the middle, incoming relationships on the left (arrows point to the focus), outgoing on the
  * right (arrows point away from it). Labels sit on the edges. Edges are measured from the rendered nodes.
  */
-export function Graph({ focus, onFocus }: { focus: ArtifactSummary; onFocus: (slug: string) => void }) {
+export function Graph({ focus, onFocus, onFocusRequest }: {
+  focus: ArtifactSummary;
+  onFocus: (slug: string) => void;
+  /** Called when the user wants to move focus to the sidebar editor (Ctrl+D). */
+  onFocusRequest?: () => void;
+}) {
   const { bySlug, typeFor } = useData();
   const model = buildGraph(focus, bySlug);
+  // Keyboard cursor: col = "in" | "focus" | "out", row = index within the col.
+  const [cursor, setCursor] = useState<{ col: "in" | "focus" | "out"; row: number } | null>(null);
+  const graphRef = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<EdgeShape[]>([]);
+
+  // Flat ordered list: all incoming nodes, then the focus, then outgoing. Used for arrow nav.
+  const navList = useMemo(() => [
+    ...model.incoming.filter((n) => n.exists && n.artifact).map((n) => ({ col: "in" as const, slug: n.slug })),
+    { col: "focus" as const, slug: focus.slug },
+    ...model.outgoing.filter((n) => n.exists && n.artifact).map((n) => ({ col: "out" as const, slug: n.slug })),
+  ], [model, focus.slug]);
+
+  // Reset cursor when the focus artifact changes.
+  useEffect(() => setCursor(null), [focus.slug]);
+
+  useEffect(() => {
+    const el = graphRef.current;
+    if (!el) return;
+    const onKey = (e: KeyboardEvent) => {
+      // Don't steal keys when focus is inside the graph's own buttons or the sidebar.
+      const active = document.activeElement;
+      if (active && active !== el && (active as HTMLElement).closest?.(".graph, .sidebar")) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        setCursor((prev) => {
+          const list = navList;
+          if (list.length === 0) return prev;
+          if (!prev) {
+            // Start at focus
+            const fi = list.findIndex((n) => n.col === "focus");
+            return { col: "focus", row: fi >= 0 ? fi : 0 };
+          }
+          const curIdx = list.findIndex((n) => n.col === prev.col && n.slug === (prev.col === "focus" ? focus.slug : navList.find((x) => x.col === prev.col)?.slug ?? ""));
+          const colOrder = ["in", "focus", "out"] as const;
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            const colIdx = colOrder.indexOf(prev.col);
+            const nextCol = colOrder[e.key === "ArrowLeft" ? Math.max(0, colIdx - 1) : Math.min(2, colIdx + 1)]!;
+            const firstInCol = list.findIndex((n) => n.col === nextCol);
+            return firstInCol >= 0 ? { col: nextCol, row: 0 } : prev;
+          }
+          // ArrowUp/Down: move within flat list staying in same column if possible
+          const colItems = list.filter((n) => n.col === prev.col);
+          const colRow = colItems.findIndex((n) => n.slug === (prev.col === "focus" ? focus.slug : colItems[prev.row]?.slug));
+          if (e.key === "ArrowUp") {
+            const nextRow = Math.max(0, (colRow < 0 ? 0 : colRow) - 1);
+            return { col: prev.col, row: nextRow };
+          } else {
+            const nextRow = Math.min(colItems.length - 1, (colRow < 0 ? 0 : colRow) + 1);
+            return { col: prev.col, row: nextRow };
+          }
+        });
+        el.focus();
+      } else if (e.key === "Enter") {
+        if (!cursor) return;
+        const colItems = navList.filter((n) => n.col === cursor.col);
+        const item = colItems[cursor.row];
+        if (item && item.col !== "focus") onFocus(item.slug);
+        else if (item && item.col === "focus" && onFocusRequest) onFocusRequest();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "d") {
+        e.preventDefault();
+        if (onFocusRequest) onFocusRequest();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "n") {
+        // Ctrl+N is handled globally in ArtifactsView
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navList, cursor, focus.slug, onFocus, onFocusRequest]);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -78,7 +150,7 @@ export function Graph({ focus, onFocus }: { focus: ArtifactSummary; onFocus: (sl
   const focusType = typeFor(focus.type);
 
   return (
-    <div className="graph" ref={root}>
+    <div className="graph" ref={(el) => { (root as React.MutableRefObject<HTMLDivElement | null>).current = el; (graphRef as React.MutableRefObject<HTMLDivElement | null>).current = el; }} tabIndex={-1} aria-label="Artifact graph">
       <svg className="edges" width="100%" height="100%" aria-hidden>
         <defs>
           {edges.map((e, i) => (
@@ -120,8 +192,9 @@ export function Graph({ focus, onFocus }: { focus: ArtifactSummary; onFocus: (sl
 
       <div className="col in" aria-label="Incoming relationships">
         {model.incoming.length === 0 && <span className="none">No incoming relationships</span>}
-        {model.incoming.map((n) => (
-          <NeighborNode key={n.slug} side="incoming" neighbor={n} onFocus={onFocus} />
+        {model.incoming.map((n, i) => (
+          <NeighborNode key={n.slug} side="incoming" neighbor={n} onFocus={onFocus}
+            highlighted={cursor?.col === "in" && cursor.row === i} />
         ))}
       </div>
 
@@ -130,6 +203,7 @@ export function Graph({ focus, onFocus }: { focus: ArtifactSummary; onFocus: (sl
         data-node="focus"
         data-color={focusType?.color ?? ""}
         aria-current="true"
+        data-graph-cursor={cursor?.col === "focus" ? "true" : undefined}
         style={colorVars(focusType?.color ?? "")}
       >
         <TypeBadge color={focusType?.color ?? ""} icon={focusType?.icon ?? "File"} size={44} />
@@ -141,8 +215,9 @@ export function Graph({ focus, onFocus }: { focus: ArtifactSummary; onFocus: (sl
 
       <div className="col out" aria-label="Outgoing relationships">
         {model.outgoing.length === 0 && <span className="none">No outgoing relationships</span>}
-        {model.outgoing.map((n) => (
-          <NeighborNode key={n.slug} side="outgoing" neighbor={n} onFocus={onFocus} />
+        {model.outgoing.map((n, i) => (
+          <NeighborNode key={n.slug} side="outgoing" neighbor={n} onFocus={onFocus}
+            highlighted={cursor?.col === "out" && cursor.row === i} />
         ))}
       </div>
     </div>
@@ -153,10 +228,12 @@ function NeighborNode({
   side,
   neighbor,
   onFocus,
+  highlighted = false,
 }: {
   side: "incoming" | "outgoing";
   neighbor: Neighbor;
   onFocus: (slug: string) => void;
+  highlighted?: boolean;
 }) {
   const { typeFor } = useData();
   const attrs = {
@@ -181,6 +258,7 @@ function NeighborNode({
       className="node"
       {...attrs}
       data-color={type?.color ?? ""}
+      data-graph-cursor={highlighted ? "true" : undefined}
       style={colorVars(type?.color ?? "")}
       onClick={() => onFocus(neighbor.slug)}
     >
