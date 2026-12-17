@@ -15,6 +15,7 @@ import { changeArtifactType } from "../core/change-artifact-type.js";
 import { renameArtifact } from "../core/rename-artifact.js";
 import type { MoveArtifactResult } from "../shared/types.js";
 import { changeArtifactMarkdown } from "../core/change-artifact-markdown.js";
+import { deleteArtifact } from "../core/delete-artifact.js";
 import { CommandError } from "../core/errors.js";
 
 const HELP = `graph-specs - organize markdown specs as a graph
@@ -34,6 +35,8 @@ Usage:
                                      Change the type of an artifact (new slug) and update all links to it
   graph-specs change-artifact-markdown <slug> --content <markdown>
                                      Replace the markdown body of an artifact (frontmatter is kept)
+  graph-specs delete-artifact <slug> [--dry-run]
+                                     Delete all versions of an artifact, only if it has no relationships
   graph-specs list-artifacts [--type <t>] [--q <text>] [--limit <n>] [--after <slug>] [--include-content] [--all]
                                      Print artifacts with relationships as JSON lines (one page, or all with --all);
                                      the next cursor is printed to stderr
@@ -154,6 +157,19 @@ async function main(argv: string[]): Promise<number> {
       const index = await indexOf(cwd);
       const artifact = await changeArtifactMarkdown(index.specsRoot, { slug: args[0], content: values.content });
       console.log(`Changed markdown of "${artifact.name}" (artifacts/${artifact.file})`);
+      return 0;
+    }
+    case "delete-artifact": {
+      const index = await indexOf(cwd);
+      const r = await deleteArtifact(index.specsRoot, { slug: args[0], dryRun: values["dry-run"] });
+      console.log(
+        r.deleted
+          ? `Deleted artifact ${r.slug}`
+          : `Artifact ${r.slug} ${r.deletable ? "can be deleted" : "cannot be deleted"} (dry run)`,
+      );
+      for (const f of r.files) console.log(`  ${r.deleted ? "deleted" : "file"} ${f}`);
+      for (const rel of r.relationships) console.log(`  relationship ${rel.direction} "${rel.label}" ${rel.slug}`);
+      for (const f of r.looseReferences) console.log(`  warning: ${f} links to it and will be left dangling`);
       return 0;
     }
     case "list-artifacts": {

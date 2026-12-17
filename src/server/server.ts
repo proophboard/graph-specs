@@ -12,6 +12,7 @@ import { listArtifacts } from "../core/list-artifacts.js";
 import { changeArtifactType } from "../core/change-artifact-type.js";
 import { renameArtifact } from "../core/rename-artifact.js";
 import { changeArtifactMarkdown } from "../core/change-artifact-markdown.js";
+import { deleteArtifact } from "../core/delete-artifact.js";
 import { CommandError } from "../core/errors.js";
 import { WebSocketHub } from "./websocket.js";
 import type { ServerEvent } from "../shared/types.js";
@@ -47,6 +48,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 const COMMANDS: Record<string, { status: number; run: (root: string, input: object) => Promise<unknown> }> = {
   "add-artifact": { status: 201, run: addArtifact },
   "change-artifact-markdown": { status: 200, run: changeArtifactMarkdown },
+  "delete-artifact": { status: 200, run: deleteArtifact },
   "rename-artifact": { status: 200, run: renameArtifact },
   "change-artifact-type": { status: 200, run: changeArtifactType },
   "add-artifact-type": { status: 201, run: addArtifactType },

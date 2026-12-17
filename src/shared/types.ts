@@ -70,3 +70,19 @@ export interface MoveArtifactResult {
   /** true if nothing was written. */
   dryRun: boolean;
 }
+
+/** Result of Delete Artifact. Paths are relative to the specs root. */
+export interface DeleteArtifactResult {
+  slug: string;
+  /** true if the artifact has no relationship to another existing artifact. */
+  deletable: boolean;
+  /** true if files were actually deleted (never with dryRun, never when not deletable). */
+  deleted: boolean;
+  dryRun: boolean;
+  /** All version files of the artifact. */
+  files: string[];
+  /** Relationships to other existing artifacts. These block the deletion. */
+  relationships: Relationship[];
+  /** Other files that link to the artifact but are not part of the relationship graph (stories, older versions). */
+  looseReferences: string[];
+}

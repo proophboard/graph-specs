@@ -1,0 +1,88 @@
+import { readFile, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import type { DeleteArtifactResult } from "../shared/types.js";
+import { ARTIFACT_FILE_NAME, ArtifactIndex } from "./artifact-index.js";
+import { CommandError } from "./errors.js";
+import { parseBoolean } from "./list-artifacts.js";
+import { exclusive } from "./lock.js";
+import { extractArtifactLinks } from "./markdown.js";
+import { listSpecs } from "./specs.js";
+
+export interface DeleteArtifactInput {
+  /** Slug of the artifact. */
+  slug?: unknown;
+  /** Only check and report, delete nothing. */
+  dryRun?: unknown;
+}
+
+const FIELDS = new Set(["slug", "dryRun"]);
+const BATCH = 64;
+
+/**
+ * Command: Delete Artifact.
+ * Deletes all versions of an artifact, but only if it has no relationship to another existing artifact, in either
+ * direction (links it contains to other artifacts, and links in other artifacts' latest versions to it). Otherwise
+ * it fails with `conflict` and deletes nothing: remove the links first (Change Artifact Markdown).
+ *
+ * Links to artifacts that do not exist (dangling) are not relationships and do not block.
+ * Links from files outside the relationship graph (stories, older versions of other artifacts) do not block either;
+ * they are reported as `looseReferences`, since they will point nowhere afterwards.
+ *
+ * With `dryRun: true` nothing is deleted and the result tells whether the artifact is deletable.
+ */
+export function deleteArtifact(specsRoot: string, input: DeleteArtifactInput): Promise<DeleteArtifactResult> {
+  return exclusive(async () => {
+    const unknown = Object.keys(input).filter((k) => !FIELDS.has(k));
+    if (unknown.length > 0) {
+      throw new CommandError("validation", `Unsupported field(s): ${unknown.join(", ")} (accepts slug, dryRun)`);
+    }
+    const { slug } = input;
+    if (typeof slug !== "string" || slug === "") throw new CommandError("validation", "slug is required");
+    const dryRun = parseBoolean(input.dryRun, "dryRun");
+
+    const index = new ArtifactIndex(specsRoot);
+    await index.refresh();
+    if (!index.get(slug)) throw new CommandError("not-found", `No artifact with slug "${slug}"`);
+    const relationships = index.relationshipsOf(slug).filter((r) => r.exists);
+
+    const own: string[] = [];
+    const inGraph = new Set(index.all().map((e) => `artifacts/${e.file}`));
+    const specs = (await listSpecs(specsRoot)).map((s) => s.path);
+    for (const path of specs) {
+      const m = ARTIFACT_FILE_NAME.exec(path.startsWith("artifacts/") ? path.slice("artifacts/".length) : "");
+      if (m && m[1] === slug) own.push(path);
+    }
+    const others = specs.filter((p) => !own.includes(p) && !inGraph.has(p));
+    const loose: string[] = [];
+    for (let i = 0; i < others.length; i += BATCH) {
+      await Promise.all(
+        others.slice(i, i + BATCH).map(async (path) => {
+          const text = await readFile(join(specsRoot, path), "utf8");
+          if (extractArtifactLinks(text).some((l) => l.slug === slug)) loose.push(path);
+        }),
+      );
+    }
+    loose.sort();
+
+    const deletable = relationships.length === 0;
+    const result: DeleteArtifactResult = {
+      slug,
+      deletable,
+      deleted: false,
+      dryRun,
+      files: own.sort(),
+      relationships,
+      looseReferences: loose,
+    };
+    if (dryRun) return result;
+    if (!deletable) {
+      const list = relationships.map((r) => `${r.direction} "${r.label}" ${r.slug}`).join(", ");
+      throw new CommandError(
+        "conflict",
+        `Artifact "${slug}" is part of ${relationships.length} relationship(s) and cannot be deleted: ${list}`,
+      );
+    }
+    await Promise.all(own.map((path) => unlink(join(specsRoot, path))));
+    return { ...result, deleted: true };
+  });
+}

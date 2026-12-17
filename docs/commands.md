@@ -143,6 +143,36 @@ POST /api/commands/change-artifact-markdown   { "slug": "entity-a", "content": "
 
 Responses: `200` with `{ name, slug, type, version, file }`, `400` invalid input, `404` unknown artifact.
 
+## Delete Artifact
+
+Core: `deleteArtifact(specsRoot, { slug, dryRun? })` in `src/core/delete-artifact.ts`.
+
+Deletes all versions of an artifact, but **only if it is not part of any relationship** to another existing artifact,
+in either direction: neither does it link to another artifact, nor does the latest version of another artifact link
+to it (see [artifact linking](artifact-linking.md)). Otherwise it fails with `conflict`, lists the relationships, and
+deletes nothing. Remove the links first, e.g. with Change Artifact Markdown.
+
+- Links to artifacts that do not exist (dangling) and links to itself are not relationships and do not block.
+- Files outside the relationship graph, i.e. stories and older versions of other artifacts, do not block either.
+  If they link to the deleted artifact they are returned as `looseReferences`, because those links will point
+  nowhere afterwards.
+- `dryRun: true` checks and reports without deleting, and never fails because of relationships: use `deletable`.
+- Only `slug` and `dryRun` are accepted. There is no force option. Deleting is irreversible outside of git.
+
+Result: `{ slug, deletable, deleted, dryRun, files, relationships, looseReferences }`.
+
+```sh
+npx @proophboard/graph-specs delete-artifact entity-b --dry-run
+npx @proophboard/graph-specs delete-artifact entity-b
+```
+
+```
+POST /api/commands/delete-artifact   { "slug": "entity-b", "dryRun": true }
+```
+
+Responses: `200` with the result, `400` invalid input, `404` unknown artifact, `409` artifact has relationships.
+The CLI exits with 1 for the 409 case.
+
 ## Rename Artifact and Change Artifact Type
 
 Core: `renameArtifact(specsRoot, { slug, name, dryRun? })` and `changeArtifactType(specsRoot, { slug, type, dryRun? })`,

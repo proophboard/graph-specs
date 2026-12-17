@@ -147,3 +147,25 @@ describe("move commands over HTTP", () => {
     expect((await cmd("change-artifact-type", { slug: "entity-a", type: "Nope" })).status).toBe(400);
   });
 });
+
+describe("POST /api/commands/delete-artifact", () => {
+  const cmd = (name: string, body: unknown) =>
+    fetch(`http://127.0.0.1:${running.port}/api/commands/${name}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("dry-runs, refuses linked artifacts (409) and deletes free ones", async () => {
+    await post(JSON.stringify({ name: "Entity", color: "#ff0000", icon: "Box" }));
+    await cmd("add-artifact", { name: "B", type: "Entity" });
+    await cmd("add-artifact", { name: "A", type: "Entity", content: "[b](/artifacts/entity-b)" });
+
+    const dry = await (await cmd("delete-artifact", { slug: "entity-b", dryRun: true })).json();
+    expect(dry).toMatchObject({ deletable: false, deleted: false });
+    expect((await cmd("delete-artifact", { slug: "entity-b" })).status).toBe(409);
+    await cmd("change-artifact-markdown", { slug: "entity-a", content: "" });
+    expect(await (await cmd("delete-artifact", { slug: "entity-b" })).json()).toMatchObject({ deleted: true });
+    expect((await cmd("delete-artifact", { slug: "entity-b" })).status).toBe(404);
+  });
+});
