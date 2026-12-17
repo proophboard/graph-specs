@@ -74,6 +74,32 @@ Content-Type: application/json
 
 Responses: `200` with `{ name, color, icon, file }`, `400` invalid input, `404` unknown type, `415` wrong content type.
 
+## Delete Artifact Type
+
+Core: `deleteArtifactType(specsRoot, { name, dryRun? })` in `src/core/delete-artifact-type.ts`.
+
+Deletes `types/<kebab-name>.json`, but **only if no artifact uses the type**. Every version file of every artifact
+counts, so a type is not removed while an older version still refers to it. Otherwise it fails with `conflict`,
+lists the artifacts and deletes nothing. Change their type (Change Artifact Type) or delete them first.
+
+- `name` is matched like the type file name, so `Order Item`, `order-item` and `orderItem` find the same type.
+- `dryRun: true` checks and reports without deleting, and never fails because of artifacts: use `deletable`.
+- Only `name` and `dryRun` are accepted. There is no force option. Deleting is irreversible outside of git.
+
+Result: `{ type, name, deletable, deleted, dryRun, artifacts }`, where `artifacts` are the slugs that use the type.
+
+```sh
+npx @proophboard/graph-specs delete-artifact-type "Order Item" --dry-run
+npx @proophboard/graph-specs delete-artifact-type "Order Item"
+```
+
+```
+POST /api/commands/delete-artifact-type   { "name": "Order Item", "dryRun": true }
+```
+
+Responses: `200` with the result, `400` invalid input, `404` unknown type, `409` type is in use.
+The CLI exits with 1 for the 409 case.
+
 ## Add Artifact
 
 Core: `addArtifact(specsRoot, input)` in `src/core/add-artifact.ts`.

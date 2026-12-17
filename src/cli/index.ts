@@ -16,6 +16,7 @@ import { renameArtifact } from "../core/rename-artifact.js";
 import type { MoveArtifactResult } from "../shared/types.js";
 import { changeArtifactMarkdown } from "../core/change-artifact-markdown.js";
 import { deleteArtifact } from "../core/delete-artifact.js";
+import { deleteArtifactType } from "../core/delete-artifact-type.js";
 import { CommandError } from "../core/errors.js";
 
 const HELP = `graph-specs - organize markdown specs as a graph
@@ -37,6 +38,8 @@ Usage:
                                      Replace the markdown body of an artifact (frontmatter is kept)
   graph-specs delete-artifact <slug> [--dry-run]
                                      Delete all versions of an artifact, only if it has no relationships
+  graph-specs delete-artifact-type <name> [--dry-run]
+                                     Delete an artifact type, only if no artifact uses it
   graph-specs list-artifacts [--type <t>] [--q <text>] [--limit <n>] [--after <slug>] [--include-content] [--all]
                                      Print artifacts with relationships as JSON lines (one page, or all with --all);
                                      the next cursor is printed to stderr
@@ -170,6 +173,17 @@ async function main(argv: string[]): Promise<number> {
       for (const f of r.files) console.log(`  ${r.deleted ? "deleted" : "file"} ${f}`);
       for (const rel of r.relationships) console.log(`  relationship ${rel.direction} "${rel.label}" ${rel.slug}`);
       for (const f of r.looseReferences) console.log(`  warning: ${f} links to it and will be left dangling`);
+      return 0;
+    }
+    case "delete-artifact-type": {
+      const index = await indexOf(cwd);
+      const r = await deleteArtifactType(index.specsRoot, { name: args[0], dryRun: values["dry-run"] });
+      console.log(
+        r.deleted
+          ? `Deleted artifact type "${r.name}"`
+          : `Artifact type "${r.name}" ${r.deletable ? "can be deleted" : "cannot be deleted"} (dry run)`,
+      );
+      for (const slug of r.artifacts) console.log(`  used by ${slug}`);
       return 0;
     }
     case "list-artifacts": {

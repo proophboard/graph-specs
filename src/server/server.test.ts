@@ -169,3 +169,25 @@ describe("POST /api/commands/delete-artifact", () => {
     expect((await cmd("delete-artifact", { slug: "entity-b" })).status).toBe(404);
   });
 });
+
+describe("POST /api/commands/delete-artifact-type", () => {
+  const cmd = (name: string, body: unknown) =>
+    fetch(`http://127.0.0.1:${running.port}/api/commands/${name}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("refuses used types (409) and deletes unused ones", async () => {
+    await post(JSON.stringify({ name: "Entity", color: "#ff0000", icon: "Box" }));
+    await cmd("add-artifact", { name: "A", type: "Entity" });
+    expect(await (await cmd("delete-artifact-type", { name: "Entity", dryRun: true })).json()).toMatchObject({
+      deletable: false,
+      artifacts: ["entity-a"],
+    });
+    expect((await cmd("delete-artifact-type", { name: "Entity" })).status).toBe(409);
+    await cmd("delete-artifact", { slug: "entity-a" });
+    expect(await (await cmd("delete-artifact-type", { name: "Entity" })).json()).toMatchObject({ deleted: true });
+    expect((await cmd("delete-artifact-type", { name: "Entity" })).status).toBe(404);
+  });
+});

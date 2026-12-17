@@ -86,3 +86,17 @@ export interface DeleteArtifactResult {
   /** Other files that link to the artifact but are not part of the relationship graph (stories, older versions). */
   looseReferences: string[];
 }
+
+/** Result of Delete Artifact Type. */
+export interface DeleteArtifactTypeResult {
+  /** The type's file name without extension, e.g. "order-item". */
+  type: string;
+  name: string;
+  /** true if no artifact uses this type. */
+  deletable: boolean;
+  /** true if the type file was actually deleted (never with dryRun, never when not deletable). */
+  deleted: boolean;
+  dryRun: boolean;
+  /** Slugs of the artifacts (any version) that use the type. These block the deletion. */
+  artifacts: string[];
+}
