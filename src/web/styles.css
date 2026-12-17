@@ -34,7 +34,7 @@
   --field: 0 0% 100%;
   --ring: 211 90% 65%;
   --canvas: 220 35% 97.5%;
-  --canvas-grid: 220 25% 87%;
+  --canvas-grid: 218 20% 80%;
   --edge: 218 22% 64%;
   --brand: 211 90% 65%;
   --brand-strong: 216 82% 46%;
@@ -234,8 +234,9 @@ button { cursor: pointer; }
   flex: 1; min-height: 0; overflow: auto; position: relative; background-color: hsl(var(--canvas));
   background-image:
     radial-gradient(70% 55% at 50% 0%, hsl(var(--brand) / 0.1), transparent 70%),
-    radial-gradient(hsl(var(--canvas-grid)) 1px, transparent 1px);
-  background-size: 100% 100%, 22px 22px;
+    radial-gradient(hsl(var(--canvas-grid)) 1.5px, transparent 1.5px),
+    radial-gradient(hsl(var(--canvas-grid) / 0.45) 1px, transparent 1px);
+  background-size: 100% 100%, 44px 44px, 22px 22px;
   background-attachment: local;
 }
 .graph {
@@ -254,13 +255,14 @@ button { cursor: pointer; }
 }
 .node { --c: var(--type-gray-1); border-color: hsl(var(--c) / 0.4); }
 button.node:hover { transform: translateY(-2px); border-color: hsl(var(--c) / 0.9); box-shadow: var(--shadow-lift), 0 0 22px -2px hsl(var(--c) / var(--glow)); }
+.node { box-shadow: var(--shadow-card), 0 2px 12px -4px hsl(var(--c) / calc(var(--glow) * 0.55)); }
 .node .text { min-width: 0; }
 .node .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node .text > .chip { margin-top: 3px; }
 .node.focus {
   max-width: 300px; padding: 20px; border-width: 2px; border-color: hsl(var(--c)); position: relative; z-index: 1;
-  background: linear-gradient(160deg, hsl(var(--c) / 0.12), hsl(var(--card)) 60%);
-  box-shadow: 0 0 0 6px hsl(var(--c) / 0.12), 0 0 44px -4px hsl(var(--c) / var(--glow)), var(--shadow-lift);
+  background: linear-gradient(160deg, hsl(var(--c) / 0.14) 0%, transparent 55%), hsl(var(--card));
+  box-shadow: 0 0 0 5px hsl(var(--c) / 0.14), 0 0 32px -4px hsl(var(--c) / var(--glow)), var(--shadow-lift);
 }
 .node.focus .n { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
 .node.missing { border-style: dashed; color: hsl(var(--muted-foreground)); background: hsl(var(--card) / 0.6); box-shadow: none; }

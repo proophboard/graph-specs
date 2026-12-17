@@ -8,9 +8,9 @@
  * Shade 1 is the bright, glowing one, shade 2 the deeper, richer one. palette.test.ts checks that no token is missing.
  */
 :root {
-  --tint: 0.15;
-  --tint-border: 0.38;
-  --glow: 0.22;
+  --tint: 0.18;
+  --tint-border: 0.42;
+  --glow: 0.44;
   --type-red-1: 356 100% 62%;
   --type-red-1-foreground: 356 95% 30%;
   --type-red-2: 346 85% 50%;
