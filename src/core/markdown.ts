@@ -120,10 +120,7 @@ export function extractArtifactLinks(markdown: string): ParsedLink[] {
   });
 }
 
-/** Escapes characters that would break out of markdown link text. */
-export function escapeLinkText(text: string): string {
-  return text.replace(/([\\[\]])/g, "\\$1");
-}
+export { escapeLinkText } from "../shared/artifact-link.js";
 
 export interface LinkRewrite {
   text: string;

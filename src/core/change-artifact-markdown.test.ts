@@ -13,7 +13,7 @@ const read = (f: string) => readFile(join(root, "artifacts", f), "utf8");
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
-  await addArtifactType(root, { name: "Entity", color: "#3b82f6", icon: "Box" });
+  await addArtifactType(root, { name: "Entity", color: "blue-2", icon: "Box" });
   await addArtifact(root, { name: "A", type: "Entity", content: "old" });
   await addArtifact(root, { name: "B", type: "Entity" });
 });

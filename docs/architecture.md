@@ -13,7 +13,7 @@ specs dir (markdown, git-versioned)
 
 ## Dependencies
 
-Only dev dependencies: `typescript`, `vite`, `vitest`, `react`, `react-dom`, `lucide-react` (only to generate the icon name list), plus `@types/*`.
+Only dev dependencies: `typescript`, `vite`, `vitest`, `react`, `react-dom`, `monaco-editor`, `react-markdown`, `remark-gfm`, `lucide-react` (icons in the web app, and the icon name list for the server), plus `@types/*`. All of them are bundled by Vite into `dist/web`; Monaco is a lazy chunk that is only loaded when someone edits markdown, and it is served locally, never from a CDN.
 The runtime uses Node built-ins only (`node:http`, `node:util` `parseArgs`, `node:fs`), including a
 minimal WebSocket implementation in `src/server/websocket.ts`. Because React is bundled by Vite into
 `dist/web`, the published package has no runtime dependencies, which keeps `npx` startup fast.

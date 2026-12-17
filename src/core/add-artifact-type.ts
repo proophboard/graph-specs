@@ -2,27 +2,24 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactType } from "../shared/types.js";
 import { CommandError } from "./errors.js";
+import { TYPE_COLORS, isTypeColor } from "../shared/palette.js";
+import { toKebabCase } from "../shared/kebab.js";
 import { ICON_NAMES } from "./icon-names.js";
 
+export { toKebabCase };
+
 const ICONS = new Set(ICON_NAMES);
-const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
-/** "Order Item" / "OrderItem" / "order_item" -> "order-item" */
-export function toKebabCase(name: string): string {
-  return name
-    .trim()
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .replace(/[^A-Za-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .toLowerCase();
-}
-
+/** A color is a palette token such as "blue-2" (see shared/palette.ts). Case-insensitive on input. */
 export function validateColor(color: unknown): string {
-  if (typeof color !== "string" || !HEX_COLOR.test(color.trim())) {
-    throw new CommandError("validation", "color must be a hex color code like #3b82f6 or #fff");
+  const value = typeof color === "string" ? color.trim().toLowerCase() : color;
+  if (!isTypeColor(value)) {
+    throw new CommandError(
+      "validation",
+      `color must be a palette color: ${TYPE_COLORS.join(", ")} (got ${JSON.stringify(color)})`,
+    );
   }
-  return color.trim().toLowerCase();
+  return value;
 }
 
 export function validateIcon(icon: unknown): string {

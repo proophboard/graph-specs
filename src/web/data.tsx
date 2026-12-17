@@ -1,0 +1,99 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ArtifactSummary, ArtifactType, ServerEvent } from "../shared/types";
+import { toKebabCase } from "../shared/kebab";
+import { api, errorMessage } from "./api";
+
+export type TypeEntry = ArtifactType & { file: string };
+
+interface Data {
+  types: TypeEntry[];
+  artifacts: ArtifactSummary[];
+  bySlug: ReadonlyMap<string, ArtifactSummary>;
+  /** Looks a type up by name, ignoring spelling (case, spaces), like the server does. */
+  typeFor: (name: string) => TypeEntry | undefined;
+  loaded: boolean;
+  error: string | null;
+  /** Increments after every successful reload, so detail views know to refetch. */
+  version: number;
+  refresh: () => Promise<void>;
+}
+
+const Ctx = createContext<Data | null>(null);
+
+/** Loads types and artifacts, and reloads them when the server reports changed files (WebSocket). */
+export function DataProvider({ children }: { children: ReactNode }) {
+  const [types, setTypes] = useState<TypeEntry[]>([]);
+  const [artifacts, setArtifacts] = useState<ArtifactSummary[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const latest = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const ticket = ++latest.current;
+    try {
+      const [t, a] = await Promise.all([api.listTypes(), api.listAllArtifacts()]);
+      if (ticket !== latest.current) return; // a newer reload is on its way
+      setTypes(t.items);
+      setArtifacts(a);
+      setError(null);
+      setLoaded(true);
+      setVersion((v) => v + 1);
+    } catch (err) {
+      if (ticket !== latest.current) return;
+      setError(errorMessage(err));
+      setLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    let closed = false;
+    let socket: WebSocket | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let debounce: ReturnType<typeof setTimeout> | undefined;
+
+    const connect = () => {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      socket = new WebSocket(`${proto}://${location.host}/ws`);
+      socket.onmessage = (e) => {
+        const event = JSON.parse(String(e.data)) as ServerEvent;
+        if (event.type !== "changed") return;
+        clearTimeout(debounce);
+        debounce = setTimeout(() => void refresh(), 150);
+      };
+      socket.onclose = () => {
+        if (!closed) timer = setTimeout(connect, 1000);
+      };
+    };
+    connect();
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      clearTimeout(debounce);
+      socket?.close();
+    };
+  }, [refresh]);
+
+  const value = useMemo<Data>(() => {
+    const byKey = new Map(types.map((t) => [toKebabCase(t.name), t]));
+    return {
+      types,
+      artifacts,
+      bySlug: new Map(artifacts.map((a) => [a.slug, a])),
+      typeFor: (name) => byKey.get(toKebabCase(name)),
+      loaded,
+      error,
+      version,
+      refresh,
+    };
+  }, [types, artifacts, loaded, error, version, refresh]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useData(): Data {
+  const value = useContext(Ctx);
+  if (!value) throw new Error("useData must be used inside DataProvider");
+  return value;
+}

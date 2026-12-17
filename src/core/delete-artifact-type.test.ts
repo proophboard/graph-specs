@@ -12,8 +12,8 @@ const types = async () => (await readdir(join(root, "types"))).sort();
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
-  await addArtifactType(root, { name: "Order Item", color: "#3b82f6", icon: "Box" });
-  await addArtifactType(root, { name: "Event", color: "#f97316", icon: "Zap" });
+  await addArtifactType(root, { name: "Order Item", color: "blue-2", icon: "Box" });
+  await addArtifactType(root, { name: "Event", color: "orange-2", icon: "Zap" });
 });
 afterEach(async () => {
   await rm(root, { recursive: true });

@@ -1,0 +1,253 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
+import type { DeleteArtifactTypeResult } from "../shared/types";
+import { toKebabCase } from "../shared/kebab";
+import { api, errorMessage } from "./api";
+import { useData, type TypeEntry } from "./data";
+import { TypeBadge } from "./icons";
+import { navigate } from "./route";
+import { useToast } from "./toast";
+import { ColorPicker, ConfirmDialog, Dialog, IconPicker } from "./ui";
+
+const plural = (n: number) => `${n} artifact${n === 1 ? "" : "s"}`;
+const keyOf = (t: TypeEntry) => t.file.replace(/\.json$/, "");
+
+export function TypesView({ selected }: { selected: string | null }) {
+  const { types, artifacts, loaded } = useData();
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const a of artifacts) map.set(toKebabCase(a.type), (map.get(toKebabCase(a.type)) ?? 0) + 1);
+    return map;
+  }, [artifacts]);
+  const current = types.find((t) => keyOf(t) === selected);
+
+  return (
+    <>
+      <section className="main" aria-label="Artifact types">
+        <h1 className="sr-only">Artifact types</h1>
+        {loaded && types.length === 0 ? (
+          <div className="empty">
+            <h2>No artifact types yet</h2>
+            <p>Types give artifacts an icon and a color. Create one to start adding artifacts.</p>
+          </div>
+        ) : (
+          <ul className="list">
+            {types.map((t) => (
+              <li key={t.file}>
+                <button
+                  type="button"
+                  className="row"
+                  aria-current={current === t}
+                  onClick={() => navigate({ view: "types", id: keyOf(t) })}
+                >
+                  <TypeBadge color={t.color} icon={t.icon} />
+                  <span className="name">{t.name}</span>
+                  <span className="count">{plural(counts.get(keyOf(t)) ?? 0)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {current && <TypeSidebar key={keyOf(current)} type={current} count={counts.get(keyOf(current)) ?? 0} />}
+    </>
+  );
+}
+
+function TypeSidebar({ type, count }: { type: TypeEntry; count: number }) {
+  const { refresh } = useData();
+  const toast = useToast();
+  const [name, setName] = useState(type.name);
+  const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+
+  const update = async (change: { color?: string; icon?: string }) => {
+    try {
+      await api.updateArtifactType({ name: type.name, ...change });
+      await refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const rename = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setRenameError(null);
+    try {
+      const result = await api.renameArtifactType({ name: type.name, newName: name });
+      await refresh();
+      navigate({ view: "types", id: result.newType }, { replace: true });
+      toast.success(
+        result.movedArtifacts.length > 0
+          ? `Renamed. ${result.movedArtifacts.length} artifact slug(s) changed and links were updated.`
+          : "Renamed.",
+      );
+    } catch (err) {
+      setRenameError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <aside className="sidebar" aria-label={`Type ${type.name}`}>
+      <div className="sidebar-header">
+        <TypeBadge color={type.color} icon={type.icon} size={40} />
+        <div className="title">
+          <h2>{type.name}</h2>
+          <div className="sub">
+            {plural(count)} · <span className="mono">{type.file}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn ghost icon"
+          aria-label="Close"
+          title="Close"
+          onClick={() => navigate({ view: "types", id: null })}
+        >
+          <X size={18} aria-hidden />
+        </button>
+      </div>
+      <div className="sidebar-body">
+        <form className="field" onSubmit={rename}>
+          <label htmlFor="type-name">Name</label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input id="type-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
+            <button type="submit" className="btn" disabled={busy || name.trim() === "" || name.trim() === type.name}>
+              <Pencil size={16} aria-hidden /> Rename
+            </button>
+          </div>
+          {renameError && <p className="error-text">{renameError}</p>}
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+            Renaming also renames the slugs of this type's artifacts and updates all links to them.
+          </p>
+        </form>
+        <div className="field">
+          <span className="label">Color</span>
+          <ColorPicker value={type.color} onChange={(color) => void update({ color })} />
+        </div>
+        <div className="field">
+          <span className="label">Icon</span>
+          <IconPicker value={type.icon} onChange={(icon) => void update({ icon })} />
+        </div>
+        <div>
+          <button type="button" className="btn danger" onClick={() => setDeleting(true)}>
+            <Trash2 size={16} aria-hidden /> Delete type
+          </button>
+        </div>
+      </div>
+      {deleting && <DeleteTypeDialog type={type} onClose={() => setDeleting(false)} />}
+    </aside>
+  );
+}
+
+function DeleteTypeDialog({ type, onClose }: { type: TypeEntry; onClose: () => void }) {
+  const { refresh } = useData();
+  const toast = useToast();
+  const [check, setCheck] = useState<DeleteArtifactTypeResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.deleteArtifactType({ name: type.name, dryRun: true }).then(setCheck, (e) => setError(errorMessage(e)));
+  }, [type.name]);
+
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await api.deleteArtifactType({ name: type.name });
+      await refresh();
+      navigate({ view: "types", id: null }, { replace: true });
+      toast.success(`Deleted type ${type.name}`);
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ConfirmDialog
+      title={`Delete type "${type.name}"?`}
+      confirmLabel="Delete type"
+      danger
+      blocked={!check?.deletable}
+      busy={busy}
+      onConfirm={() => void confirm()}
+      onClose={onClose}
+    >
+      {error && <p className="error-text">{error}</p>}
+      {!check && !error && <p className="muted">Checking…</p>}
+      {check?.deletable && <p>No artifact uses this type. The type file is removed, which can only be undone with git.</p>}
+      {check && !check.deletable && (
+        <>
+          <p>This type is used by {check.artifacts.length} artifact(s) and cannot be deleted. Delete these artifacts or change their type first:</p>
+          <ul className="blockers mono">
+            {check.artifacts.map((slug) => (
+              <li key={slug}>
+                <a href={`#/artifacts/${encodeURIComponent(slug)}`}>{slug}</a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+export function NewTypeDialog({ onClose }: { onClose: () => void }) {
+  const { refresh } = useData();
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("blue-1");
+  const [icon, setIcon] = useState("Box");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await api.addArtifactType({ name, color, icon });
+      await refresh();
+      navigate({ view: "types", id: created.file.replace(/\.json$/, "") });
+      toast.success(`Created type ${created.name}`);
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title="New artifact type" onClose={onClose}>
+      <form onSubmit={submit} style={{ padding: 0 }}>
+        <div className="field">
+          <label htmlFor="new-type-name">Name</label>
+          <input id="new-type-name" className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="field">
+          <span className="label">Color</span>
+          <ColorPicker value={color} onChange={setColor} />
+        </div>
+        <div className="field">
+          <span className="label">Icon</span>
+          <IconPicker value={icon} onChange={setIcon} />
+        </div>
+        {error && <p className="error-text">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={onClose}>
+            <X size={18} aria-hidden /> Cancel
+          </button>
+          <button type="submit" className="btn primary" disabled={busy || name.trim() === ""}>
+            <Plus size={18} aria-hidden /> Create
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

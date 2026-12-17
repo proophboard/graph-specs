@@ -17,7 +17,7 @@ export type ServerEvent =
 export interface ArtifactType {
   /** Unique across all types. The file name is the kebab-case version of it. */
   name: string;
-  /** Hex color code: #rgb or #rrggbb. */
+  /** Palette token like "blue-2" (see palette.ts). Themes define what it looks like. */
   color: string;
   /** lucide-react icon name in PascalCase, e.g. "ShoppingCart" (same icon set as prooph board). */
   icon: string;
@@ -99,4 +99,26 @@ export interface DeleteArtifactTypeResult {
   dryRun: boolean;
   /** Slugs of the artifacts (any version) that use the type. These block the deletion. */
   artifacts: string[];
+}
+
+/** Result of Rename Artifact Type. Paths are relative to the specs root. */
+export interface RenameArtifactTypeResult {
+  /** File name (without extension) of the type before and after. */
+  oldType: string;
+  newType: string;
+  name: string;
+  /** The type file, renamed if the kebab-case name changed. */
+  typeFile: { from: string; to: string };
+  /** Artifacts of this type that got a new slug. */
+  movedArtifacts: { oldSlug: string; newSlug: string }[];
+  /** Artifact files that got a new file name (all versions). */
+  renamedFiles: { from: string; to: string }[];
+  /** Files whose content changed (frontmatter and/or links), by their path after the command. */
+  updatedFiles: string[];
+  dryRun: boolean;
+}
+
+/** Result of List Artifact Types. */
+export interface ArtifactTypeList {
+  items: (ArtifactType & { file: string })[];
 }

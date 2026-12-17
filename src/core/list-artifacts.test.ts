@@ -17,7 +17,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
   index = new ArtifactIndex(root);
   for (const [name, icon] of [["Surface", "Layout"], ["Component", "Box"], ["Event", "Zap"], ["Read Model", "Table"]] as const) {
-    await addArtifactType(root, { name, color: "#3b82f6", icon });
+    await addArtifactType(root, { name, color: "blue-2", icon });
   }
 });
 afterEach(async () => {

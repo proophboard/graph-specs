@@ -25,30 +25,30 @@ describe("toKebabCase", () => {
 
 describe("addArtifactType", () => {
   it("writes types/<kebab-name>.json", async () => {
-    const result = await addArtifactType(root, { name: "Order Item", color: "#3B82F6", icon: "ShoppingCart" });
+    const result = await addArtifactType(root, { name: "Order Item", color: "Blue-2", icon: "ShoppingCart" });
     expect(result.file).toBe("order-item.json");
     expect(JSON.parse(await readFile(join(root, "types", "order-item.json"), "utf8"))).toEqual({
       name: "Order Item",
-      color: "#3b82f6",
+      color: "blue-2",
       icon: "ShoppingCart",
     });
   });
 
   it("rejects a name that maps to an existing file and keeps the original", async () => {
-    await addArtifactType(root, { name: "Order Item", color: "#fff", icon: "Package" });
+    await addArtifactType(root, { name: "Order Item", color: "gray-1", icon: "Package" });
     await expect(
-      addArtifactType(root, { name: "order-item", color: "#000", icon: "Box" }),
+      addArtifactType(root, { name: "order-item", color: "gray-2", icon: "Box" }),
     ).rejects.toMatchObject({ code: "conflict" });
     expect((await readdir(join(root, "types")))).toEqual(["order-item.json"]);
-    expect(JSON.parse(await readFile(join(root, "types", "order-item.json"), "utf8")).color).toBe("#fff");
+    expect(JSON.parse(await readFile(join(root, "types", "order-item.json"), "utf8")).color).toBe("gray-1");
   });
 
   it.each([
-    [{ name: "", color: "#fff", icon: "Box" }, /name/],
+    [{ name: "", color: "gray-1", icon: "Box" }, /name/],
     [{ name: "A", color: "red", icon: "Box" }, /color/],
-    [{ name: "A", color: "#ggg", icon: "Box" }, /color/],
-    [{ name: "A", color: "#fff", icon: "NotAnIcon" }, /icon/],
-    [{ name: "A", color: "#fff" }, /icon/],
+    [{ name: "A", color: "blue-3", icon: "Box" }, /color/],
+    [{ name: "A", color: "gray-1", icon: "NotAnIcon" }, /icon/],
+    [{ name: "A", color: "gray-1" }, /icon/],
   ])("rejects invalid input %j", async (input, message) => {
     const err = await addArtifactType(root, input).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CommandError);

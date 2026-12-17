@@ -8,7 +8,7 @@ import { addArtifactType } from "./add-artifact-type.js";
 let root: string;
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
-  await addArtifactType(root, { name: "Entity", color: "#3b82f6", icon: "Box" });
+  await addArtifactType(root, { name: "Entity", color: "blue-2", icon: "Box" });
 });
 afterEach(async () => {
   await rm(root, { recursive: true });
@@ -45,7 +45,7 @@ describe("addArtifact", () => {
   });
 
   it("allows the same name under a different type", async () => {
-    await addArtifactType(root, { name: "Event", color: "#f97316", icon: "Zap" });
+    await addArtifactType(root, { name: "Event", color: "orange-2", icon: "Zap" });
     await addArtifact(root, { name: "Order Placed", type: "Entity" });
     await expect(addArtifact(root, { name: "Order Placed", type: "Event" })).resolves.toMatchObject({
       slug: "event-order-placed",

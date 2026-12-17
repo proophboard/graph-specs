@@ -1,0 +1,100 @@
+/*
+ * Type palette. An artifact type stores a token like "blue-2" (see src/shared/palette.ts); this is what the token
+ * looks like. Every theme has to define for all tokens, as HSL triples:
+ *   --type-<token>             the vivid base color: edges, glows, borders and the tinted background of badges
+ *   --type-<token>-foreground  text and icon color on that tint (dark in light themes, light in dark themes)
+ * Badges and chips are drawn as a translucent tint of the base color (--tint) with foreground text of the same
+ * hue, so they stay readable on any surface. Custom themes only need to override these variables.
+ * Shade 1 is the bright, glowing one, shade 2 the deeper, richer one. palette.test.ts checks that no token is missing.
+ */
+:root {
+  --tint: 0.15;
+  --tint-border: 0.38;
+  --glow: 0.22;
+  --type-red-1: 356 100% 62%;
+  --type-red-1-foreground: 356 95% 30%;
+  --type-red-2: 346 85% 50%;
+  --type-red-2-foreground: 346 95% 30%;
+  --type-orange-1: 22 100% 56%;
+  --type-orange-1-foreground: 22 95% 30%;
+  --type-orange-2: 14 90% 50%;
+  --type-orange-2-foreground: 14 95% 30%;
+  --type-amber-1: 42 100% 50%;
+  --type-amber-1-foreground: 42 95% 22%;
+  --type-amber-2: 34 95% 45%;
+  --type-amber-2-foreground: 34 95% 22%;
+  --type-green-1: 142 80% 45%;
+  --type-green-1-foreground: 142 95% 22%;
+  --type-green-2: 156 85% 36%;
+  --type-green-2-foreground: 156 95% 22%;
+  --type-teal-1: 170 90% 42%;
+  --type-teal-1-foreground: 170 95% 22%;
+  --type-teal-2: 180 90% 34%;
+  --type-teal-2-foreground: 180 95% 22%;
+  --type-cyan-1: 190 100% 50%;
+  --type-cyan-1-foreground: 190 95% 22%;
+  --type-cyan-2: 200 95% 44%;
+  --type-cyan-2-foreground: 200 95% 22%;
+  --type-blue-1: 215 100% 62%;
+  --type-blue-1-foreground: 215 90% 24%;
+  --type-blue-2: 228 90% 56%;
+  --type-blue-2-foreground: 228 90% 24%;
+  --type-violet-1: 265 100% 68%;
+  --type-violet-1-foreground: 265 90% 24%;
+  --type-violet-2: 278 85% 56%;
+  --type-violet-2-foreground: 278 90% 24%;
+  --type-pink-1: 325 100% 64%;
+  --type-pink-1-foreground: 325 95% 30%;
+  --type-pink-2: 338 90% 56%;
+  --type-pink-2-foreground: 338 95% 30%;
+  --type-gray-1: 220 14% 58%;
+  --type-gray-1-foreground: 220 12% 28%;
+  --type-gray-2: 222 12% 42%;
+  --type-gray-2-foreground: 222 12% 28%;
+}
+
+.dark {
+  --tint: 0.2;
+  --tint-border: 0.5;
+  --glow: 0.55;
+  --type-red-1: 356 100% 68%;
+  --type-red-1-foreground: 356 100% 84%;
+  --type-red-2: 346 85% 56%;
+  --type-red-2-foreground: 346 100% 84%;
+  --type-orange-1: 22 100% 62%;
+  --type-orange-1-foreground: 22 100% 84%;
+  --type-orange-2: 14 90% 56%;
+  --type-orange-2-foreground: 14 100% 84%;
+  --type-amber-1: 42 100% 56%;
+  --type-amber-1-foreground: 42 100% 84%;
+  --type-amber-2: 34 95% 51%;
+  --type-amber-2-foreground: 34 100% 84%;
+  --type-green-1: 142 80% 51%;
+  --type-green-1-foreground: 142 100% 84%;
+  --type-green-2: 156 85% 42%;
+  --type-green-2-foreground: 156 100% 84%;
+  --type-teal-1: 170 90% 48%;
+  --type-teal-1-foreground: 170 100% 84%;
+  --type-teal-2: 180 90% 40%;
+  --type-teal-2-foreground: 180 100% 84%;
+  --type-cyan-1: 190 100% 56%;
+  --type-cyan-1-foreground: 190 100% 84%;
+  --type-cyan-2: 200 95% 50%;
+  --type-cyan-2-foreground: 200 100% 84%;
+  --type-blue-1: 215 100% 68%;
+  --type-blue-1-foreground: 215 100% 84%;
+  --type-blue-2: 228 90% 62%;
+  --type-blue-2-foreground: 228 100% 84%;
+  --type-violet-1: 265 100% 74%;
+  --type-violet-1-foreground: 265 100% 84%;
+  --type-violet-2: 278 85% 62%;
+  --type-violet-2-foreground: 278 100% 84%;
+  --type-pink-1: 325 100% 70%;
+  --type-pink-1-foreground: 325 100% 84%;
+  --type-pink-2: 338 90% 62%;
+  --type-pink-2-foreground: 338 100% 84%;
+  --type-gray-1: 220 14% 64%;
+  --type-gray-1-foreground: 220 15% 84%;
+  --type-gray-2: 222 12% 48%;
+  --type-gray-2-foreground: 222 15% 84%;
+}

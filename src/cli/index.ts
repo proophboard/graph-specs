@@ -17,6 +17,8 @@ import type { MoveArtifactResult } from "../shared/types.js";
 import { changeArtifactMarkdown } from "../core/change-artifact-markdown.js";
 import { deleteArtifact } from "../core/delete-artifact.js";
 import { deleteArtifactType } from "../core/delete-artifact-type.js";
+import { renameArtifactType } from "../core/rename-artifact-type.js";
+import { listArtifactTypes } from "../core/list-artifact-types.js";
 import { CommandError } from "../core/errors.js";
 
 const HELP = `graph-specs - organize markdown specs as a graph
@@ -24,9 +26,9 @@ const HELP = `graph-specs - organize markdown specs as a graph
 Usage:
   graph-specs [serve] [--port <n>]   Serve the specs configured in ${CONFIG_FILE} (default command)
   graph-specs init                   Create ${CONFIG_FILE} and the specs directory
-  graph-specs add-artifact-type --name <name> --color <#hex> --icon <LucideIconName>
+  graph-specs add-artifact-type --name <name> --color <palette-color> --icon <LucideIconName>
                                      Add an artifact type (writes specs/types/<kebab-name>.json)
-  graph-specs update-artifact-type --name <name> [--color <#hex>] [--icon <LucideIconName>]
+  graph-specs update-artifact-type --name <name> [--color <palette-color>] [--icon <LucideIconName>]
                                      Update color and/or icon of an existing artifact type
   graph-specs add-artifact --name <name> --type <type-name> [--content <markdown>]
                                      Add an artifact (writes specs/artifacts/<type>-<name>.v1.md)
@@ -38,8 +40,11 @@ Usage:
                                      Replace the markdown body of an artifact (frontmatter is kept)
   graph-specs delete-artifact <slug> [--dry-run]
                                      Delete all versions of an artifact, only if it has no relationships
+  graph-specs rename-artifact-type <name> --new-name <new-name> [--dry-run]
+                                     Rename an artifact type; slugs of its artifacts change and links are updated
   graph-specs delete-artifact-type <name> [--dry-run]
                                      Delete an artifact type, only if no artifact uses it
+  graph-specs list-artifact-types    List all artifact types as JSON
   graph-specs list-artifacts [--type <t>] [--q <text>] [--limit <n>] [--after <slug>] [--include-content] [--all]
                                      Print artifacts with relationships as JSON lines (one page, or all with --all);
                                      the next cursor is printed to stderr
@@ -111,6 +116,7 @@ async function main(argv: string[]): Promise<number> {
       "include-content": { type: "boolean" },
       all: { type: "boolean" },
       "dry-run": { type: "boolean" },
+      "new-name": { type: "string" },
     },
   });
   const [command = "serve", ...args] = positionals;
@@ -175,6 +181,18 @@ async function main(argv: string[]): Promise<number> {
       for (const f of r.looseReferences) console.log(`  warning: ${f} links to it and will be left dangling`);
       return 0;
     }
+    case "rename-artifact-type": {
+      const index = await indexOf(cwd);
+      const r = await renameArtifactType(index.specsRoot, {
+        name: args[0],
+        newName: values["new-name"],
+        dryRun: values["dry-run"],
+      });
+      console.log(`${r.dryRun ? "Would rename" : "Renamed"} artifact type ${r.oldType} -> ${r.newType} ("${r.name}")`);
+      for (const a of r.movedArtifacts) console.log(`  artifact ${a.oldSlug} -> ${a.newSlug}`);
+      for (const f of r.updatedFiles) console.log(`  update ${f}`);
+      return 0;
+    }
     case "delete-artifact-type": {
       const index = await indexOf(cwd);
       const r = await deleteArtifactType(index.specsRoot, { name: args[0], dryRun: values["dry-run"] });
@@ -184,6 +202,11 @@ async function main(argv: string[]): Promise<number> {
           : `Artifact type "${r.name}" ${r.deletable ? "can be deleted" : "cannot be deleted"} (dry run)`,
       );
       for (const slug of r.artifacts) console.log(`  used by ${slug}`);
+      return 0;
+    }
+    case "list-artifact-types": {
+      const index = await indexOf(cwd);
+      console.log(JSON.stringify(await listArtifactTypes(index.specsRoot), null, 2));
       return 0;
     }
     case "list-artifacts": {

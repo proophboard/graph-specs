@@ -10,8 +10,9 @@ export default defineConfig({
   build: { outDir: "../../dist/web", emptyOutDir: true },
   server: {
     proxy: {
-      "/api": `http://localhost:${API_PORT}`,
-      "/ws": { target: `ws://localhost:${API_PORT}`, ws: true },
+      // Keys are prefix matches (a plain "/api" would also catch the module /api.ts), so they are anchored regexes.
+      "^/api/": `http://localhost:${API_PORT}`,
+      "^/ws$": { target: `ws://localhost:${API_PORT}`, ws: true },
     },
   },
   test: {

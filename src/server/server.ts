@@ -14,6 +14,8 @@ import { renameArtifact } from "../core/rename-artifact.js";
 import { changeArtifactMarkdown } from "../core/change-artifact-markdown.js";
 import { deleteArtifact } from "../core/delete-artifact.js";
 import { deleteArtifactType } from "../core/delete-artifact-type.js";
+import { renameArtifactType } from "../core/rename-artifact-type.js";
+import { listArtifactTypes } from "../core/list-artifact-types.js";
 import { CommandError } from "../core/errors.js";
 import { WebSocketHub } from "./websocket.js";
 import type { ServerEvent } from "../shared/types.js";
@@ -38,6 +40,10 @@ const MIME: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
   ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
 };
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -49,6 +55,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 const COMMANDS: Record<string, { status: number; run: (root: string, input: object) => Promise<unknown> }> = {
   "add-artifact": { status: 201, run: addArtifact },
   "change-artifact-markdown": { status: 200, run: changeArtifactMarkdown },
+  "rename-artifact-type": { status: 200, run: renameArtifactType },
   "delete-artifact-type": { status: 200, run: deleteArtifactType },
   "delete-artifact": { status: 200, run: deleteArtifact },
   "rename-artifact": { status: 200, run: renameArtifact },
@@ -97,6 +104,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       if (pathname.startsWith("/api/specs/")) {
         const doc = await readSpec(root, pathname.slice("/api/specs/".length));
         return doc ? sendJson(res, 200, doc) : sendJson(res, 404, { error: "not found" });
+      }
+      if (pathname === "/api/types") {
+        if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
+        return sendJson(res, 200, await listArtifactTypes(root));
       }
       if (pathname === "/api/artifacts" || pathname.startsWith("/api/artifacts/")) {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });

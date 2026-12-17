@@ -13,7 +13,7 @@ Writes `<specsRoot>/types/<kebab-case-name>.json`:
 ```json
 {
   "name": "Order Item",
-  "color": "#3b82f6",
+  "color": "blue-2",
   "icon": "ShoppingCart"
 }
 ```
@@ -21,13 +21,13 @@ Writes `<specsRoot>/types/<kebab-case-name>.json`:
 | Field | Rules |
 |-------|-------|
 | `name` | Required. Unique across all types: the kebab-case name is the file name (`Order Item`, `order-item` and `OrderItem` all map to `order-item.json`), and an existing file is never overwritten. |
-| `color` | Hex color code, `#rgb` or `#rrggbb`. Stored lowercase. |
+| `color` | A palette token, e.g. `blue-2`: one of the hues `red orange amber green teal cyan blue violet pink gray`, each in shade `1` (bright) or `2` (deep). Stored lowercase. See [Type colors](#type-colors). |
 | `icon` | A [lucide](https://lucide.dev) icon name in PascalCase, e.g. `ShoppingCart`. This is the icon set prooph board uses (`lucide-react`). |
 
 ### CLI
 
 ```sh
-npx @proophboard/graph-specs add-artifact-type --name "Order Item" --color "#3b82f6" --icon ShoppingCart
+npx @proophboard/graph-specs add-artifact-type --name "Order Item" --color "blue-2" --icon ShoppingCart
 ```
 
 ### HTTP
@@ -36,11 +36,17 @@ npx @proophboard/graph-specs add-artifact-type --name "Order Item" --color "#3b8
 POST /api/commands/add-artifact-type
 Content-Type: application/json
 
-{ "name": "Order Item", "color": "#3b82f6", "icon": "ShoppingCart" }
+{ "name": "Order Item", "color": "blue-2", "icon": "ShoppingCart" }
 ```
 
 Responses: `201` with `{ name, color, icon, file }`, `400` invalid input, `409` name already exists,
 `415` wrong content type.
+
+### Type colors
+
+A type never stores a raw color, only a palette token (`src/shared/palette.ts`). The web UI maps a token to the CSS
+variables `--type-<token>` and `--type-<token>-foreground`, which every theme defines. That is what lets a custom theme
+restyle all types without touching the specs. Existing types with `#hex` colors have to be changed to a token.
 
 ### Icon names
 
@@ -60,7 +66,7 @@ rejected with a validation error, as is a call without `color` or `icon`. Unknow
 ### CLI
 
 ```sh
-npx @proophboard/graph-specs update-artifact-type --name "Order Item" --color "#ef4444" --icon Package
+npx @proophboard/graph-specs update-artifact-type --name "Order Item" --color "red-2" --icon Package
 ```
 
 ### HTTP
@@ -69,10 +75,49 @@ npx @proophboard/graph-specs update-artifact-type --name "Order Item" --color "#
 POST /api/commands/update-artifact-type
 Content-Type: application/json
 
-{ "name": "Order Item", "color": "#ef4444" }
+{ "name": "Order Item", "color": "red-2" }
 ```
 
 Responses: `200` with `{ name, color, icon, file }`, `400` invalid input, `404` unknown type, `415` wrong content type.
+
+## Rename Artifact Type
+
+Core: `renameArtifactType(specsRoot, { name, newName, dryRun? })` in `src/core/rename-artifact-type.ts`.
+
+Renames a type. Because artifact slugs are `<type>-<name>`, this also changes the slug of **every artifact of that
+type**, so it uses the same engine as [Rename Artifact](#rename-artifact-and-change-artifact-type)
+(`planMoves` in `src/core/file-plan.ts`):
+
+1. Renames `types/<old>.json` to `types/<new>.json` and stores the new `name` (color and icon are kept).
+2. Renames all versions of all artifacts of the type (`<old-type>-<name>.vN.md` -> `<new-type>-<name>.vN.md`) and
+   sets `type` in their frontmatter.
+3. Rewrites `/artifacts/<old-slug>` links to all moved artifacts in one pass, in all markdown files under the specs
+   root (including links between the moved artifacts, and `stories/`). Link text is not changed, because artifact
+   names stay the same. Older versions of artifacts of *other* types are left alone as history.
+
+Rules:
+
+- `name` is matched like the type file name. `newName` must contain letters or digits.
+- `conflict` if a type with the new file name exists, or if a new slug is already taken, e.g. type `Ui` + name
+  `Element Header` and type `UI Element` + name `Header` both give `ui-element-header`. Nothing is written then.
+- A new spelling with the same kebab-case (`Component` -> `COMPONENT`) keeps file names and slugs and only updates the
+  stored name and the `type` in the artifacts' frontmatter.
+- `dryRun: true` computes and returns everything and writes nothing.
+- Not a transaction, same as Rename Artifact: planned in memory, then the new type file is written, the artifacts are
+  moved, and the old type file is removed last. Recover from a crash with git.
+
+Result: `{ oldType, newType, name, typeFile, movedArtifacts: [{ oldSlug, newSlug }], renamedFiles, updatedFiles, dryRun }`.
+
+```sh
+npx @proophboard/graph-specs rename-artifact-type Component --new-name "UI Element" --dry-run
+npx @proophboard/graph-specs rename-artifact-type Component --new-name "UI Element"
+```
+
+```
+POST /api/commands/rename-artifact-type   { "name": "Component", "newName": "UI Element", "dryRun": false }
+```
+
+Responses: `200` with the result, `400` invalid input, `404` unknown type, `409` new type or slug exists.
 
 ## Delete Artifact Type
 
@@ -248,6 +293,20 @@ Responses: `200` with the result, `400` invalid input or unknown type, `404` unk
 
 Queries read artifacts through the `ArtifactIndex` cache and attach their
 [relationships](artifact-linking.md). They return the latest version of each artifact.
+
+## List Artifact Types
+
+Core: `listArtifactTypes(specsRoot)` in `src/core/list-artifact-types.ts`.
+
+All types, sorted by name: `{ items: [{ name, color, icon, file }] }`. Invalid type files are skipped.
+
+```sh
+npx @proophboard/graph-specs list-artifact-types
+```
+
+```
+GET /api/types
+```
 
 ## List Artifacts
 
