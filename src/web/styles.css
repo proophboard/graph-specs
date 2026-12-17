@@ -1,0 +1,9 @@
+body { margin: 0; font-family: system-ui, sans-serif; }
+.layout { display: grid; grid-template-columns: 280px 1fr; height: 100vh; }
+nav { border-right: 1px solid #ddd; overflow: auto; padding: 1rem; }
+nav h1 { font-size: 1.1rem; margin-top: 0; }
+nav ul { list-style: none; padding: 0; margin: 0; }
+nav button { all: unset; cursor: pointer; display: block; padding: 0.25rem 0.5rem; width: 100%; box-sizing: border-box; }
+nav button:hover, nav button.active { background: #eef; }
+main { overflow: auto; padding: 1rem 2rem; }
+pre { white-space: pre-wrap; }
