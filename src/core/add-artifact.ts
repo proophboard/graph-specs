@@ -35,7 +35,7 @@ export function renderArtifact(meta: Omit<ArtifactMeta, "slug">, content: string
 }
 
 /** Finds a type by name (compared as kebab-case, like the type file name). Returns null if missing. */
-async function findType(specsRoot: string, typeName: string): Promise<ArtifactType | null> {
+export async function findType(specsRoot: string, typeName: string): Promise<ArtifactType | null> {
   try {
     const text = await readFile(join(specsRoot, "types", `${toKebabCase(typeName)}.json`), "utf8");
     return JSON.parse(text) as ArtifactType;
@@ -45,7 +45,7 @@ async function findType(specsRoot: string, typeName: string): Promise<ArtifactTy
   }
 }
 
-async function slugExists(artifactsDir: string, slug: string): Promise<boolean> {
+export async function slugExists(artifactsDir: string, slug: string): Promise<boolean> {
   let files: string[];
   try {
     files = await readdir(artifactsDir);

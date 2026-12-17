@@ -121,6 +121,51 @@ Content-Type: application/json
 Responses: `201` with `{ name, slug, type, version, file }`, `400` invalid input or unknown type, `409` artifact
 exists, `415` wrong content type.
 
+## Rename Artifact and Change Artifact Type
+
+Core: `renameArtifact(specsRoot, { slug, name, dryRun? })` and `changeArtifactType(specsRoot, { slug, type, dryRun? })`,
+both built on `moveArtifact` in `src/core/move-artifact.ts`. Both change the slug (`<type>-<name>`), so they also
+update every link to the artifact. `slug` is the current slug; any other field is rejected.
+
+What a move does:
+
+1. Validates: the artifact exists (`not-found`), the new type exists, something actually changes, and the new slug is
+   free in any version (`conflict`). Nothing is written if validation fails.
+2. Renames all versions (`<old>.vN.md` -> `<new>.vN.md`) and sets the new `name` and `type` in their frontmatter.
+3. Rewrites `/artifacts/<old-slug>` links in all markdown files under the specs root (including `stories/` and the
+   artifact itself). Link text is updated only if it equals the old name, so custom wording stays. Titles, spacing,
+   code blocks and everything else stay byte-for-byte identical.
+4. Leaves older versions of *other* artifacts alone: they are history and do not contribute relationships.
+
+A rename that only changes capitalization (`Sidebar` -> `SIDEBAR`) keeps the slug: only the name and link texts change.
+
+With `dryRun: true` nothing is written and the result lists what would happen.
+
+Result: `{ oldSlug, newSlug, name, type, renamedFiles: [{ from, to }], updatedFiles, dryRun }`, with paths relative to
+the specs root.
+
+**Not a transaction.** Everything is computed in memory first. Then the new files are created (and removed again if
+that fails), other files are rewritten via temp file + atomic rename, and the old files are deleted last. A crash in
+the middle can still leave a partial state; recover with git (`git status`, `git checkout .`). Moves in one process
+run one after another. A CLI call and a running server are not coordinated.
+
+### CLI
+
+```sh
+npx @proophboard/graph-specs rename-artifact component-sidebar --name "Side Nav" --dry-run
+npx @proophboard/graph-specs rename-artifact component-sidebar --name "Side Nav"
+npx @proophboard/graph-specs change-artifact-type component-side-nav --type Surface
+```
+
+### HTTP
+
+```
+POST /api/commands/rename-artifact        { "slug": "component-sidebar", "name": "Side Nav", "dryRun": false }
+POST /api/commands/change-artifact-type   { "slug": "component-side-nav", "type": "Surface" }
+```
+
+Responses: `200` with the result, `400` invalid input or unknown type, `404` unknown artifact, `409` new slug exists.
+
 # Queries
 
 Queries read artifacts through the `ArtifactIndex` cache and attach their

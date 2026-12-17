@@ -55,3 +55,8 @@ with the cached values. Only new or changed files are read again, so correctness
 events (a `git checkout` may be missed by the watcher). The server keeps one index for its lifetime; the CLI
 creates one per call and reuses its snapshot for 60 seconds, so `--all` pages are consistent. A cold index with
 3000 artifacts takes about 0.4 s in the CLI.
+
+## Renames keep links intact
+
+[Rename Artifact and Change Artifact Type](commands.md#rename-artifact-and-change-artifact-type) change the slug and
+rewrite all links to the artifact automatically.

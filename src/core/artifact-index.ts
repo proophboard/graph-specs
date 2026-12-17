@@ -20,7 +20,8 @@ interface Edge {
   label: string;
 }
 
-const FILE_NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.v(\d+)\.md$/;
+/** `<slug>.v<version>.md` */
+export const ARTIFACT_FILE_NAME = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.v(\d+)\.md$/;
 const BATCH = 64;
 
 /**
@@ -98,7 +99,7 @@ export class ArtifactIndex {
     // latest version per slug
     const latest = new Map<string, { file: string; version: number }>();
     for (const file of files) {
-      const m = FILE_NAME.exec(file);
+      const m = ARTIFACT_FILE_NAME.exec(file);
       if (!m) continue;
       const slug = m[1] as string;
       const version = Number(m[2]);

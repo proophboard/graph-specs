@@ -41,43 +41,130 @@ export interface ParsedLink {
   label: string;
 }
 
-/** Removes fenced code blocks and inline code so links inside them are ignored. */
-function stripCode(markdown: string): string {
-  const kept: string[] = [];
+/**
+ * Replaces fenced code blocks and inline code with spaces. The result has the same length and line
+ * structure as the input, so match positions in it are valid positions in the original.
+ */
+function maskCode(markdown: string): string {
+  const out: string[] = [];
   let fence: { char: string; length: number } | null = null;
-  for (const line of markdown.split(/\r?\n/)) {
+  for (const line of markdown.split("\n")) {
+    const blank = " ".repeat(line.length);
     if (fence) {
-      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t\r]*$/.exec(line);
       if (close && close[1]![0] === fence.char && close[1]!.length >= fence.length) fence = null;
+      out.push(blank);
       continue;
     }
     const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (open) {
       fence = { char: open[1]![0]!, length: open[1]!.length };
+      out.push(blank);
       continue;
     }
-    kept.push(line.replace(/`[^`]*`/g, ""));
+    out.push(line.replace(/`[^`]*`/g, (m) => " ".repeat(m.length)));
   }
-  return kept.join("\n");
+  return out.join("\n");
 }
 
+// [text](/artifacts/<slug> "title") -- groups: 1 text, 2 slug, 3 tail (optional title and the closing paren)
 const ARTIFACT_LINK =
-  /(?<!!)\[[^\]]*\]\(\/artifacts\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:[ \t]+(?:"([^"]*)"|'([^']*)'))?[ \t]*\)/g;
+  /(?<!!)\[((?:\\.|[^\]\\])*)\]\(\/artifacts\/([a-z0-9]+(?:-[a-z0-9]+)*)((?:[ \t]+(?:"[^"]*"|'[^']*'))?[ \t]*\))/g;
+const LINK_MID = "](/artifacts/";
+
+interface LocatedLink {
+  /** Range of the whole link in the scanned text. */
+  start: number;
+  end: number;
+  text: string;
+  textStart: number;
+  slug: string;
+  /** Everything after the slug: optional title and ")". */
+  tail: string;
+  title: string;
+}
+
+/** Finds artifact links outside of code. Positions refer to `markdown`; texts are taken from the original. */
+function findArtifactLinks(markdown: string): LocatedLink[] {
+  const links: LocatedLink[] = [];
+  for (const m of maskCode(markdown).matchAll(ARTIFACT_LINK)) {
+    const start = m.index as number;
+    const end = start + m[0].length;
+    const text = markdown.slice(start + 1, start + 1 + (m[1] as string).length);
+    const slug = m[2] as string;
+    const tailStart = start + 1 + text.length + LINK_MID.length + slug.length;
+    const tail = markdown.slice(tailStart, end);
+    const t = /^[ \t]+(?:"([^"]*)"|'([^']*)')/.exec(tail);
+    links.push({ start, end, text, textStart: start + 1, slug, tail, title: (t?.[1] ?? t?.[2] ?? "").trim() });
+  }
+  return links;
+}
 
 /**
  * Extracts links to artifacts: `[Text](/artifacts/<slug> "-> label")`.
  * Title: `-> label` or just `label` = outgoing, `<- label` = incoming. Images and code are ignored.
  */
 export function extractArtifactLinks(markdown: string): ParsedLink[] {
-  const links: ParsedLink[] = [];
-  for (const m of stripCode(markdown).matchAll(ARTIFACT_LINK)) {
-    const title = (m[2] ?? m[3] ?? "").trim();
-    const arrow = /^(->|<-)\s*([\s\S]*)$/.exec(title);
-    links.push({
-      slug: m[1] as string,
+  return findArtifactLinks(markdown).map((l) => {
+    const arrow = /^(->|<-)\s*([\s\S]*)$/.exec(l.title);
+    return {
+      slug: l.slug,
       direction: arrow?.[1] === "<-" ? "incoming" : "outgoing",
-      label: (arrow ? arrow[2]! : title).trim(),
-    });
+      label: (arrow ? arrow[2]! : l.title).trim(),
+    };
+  });
+}
+
+/** Escapes characters that would break out of markdown link text. */
+export function escapeLinkText(text: string): string {
+  return text.replace(/([\\[\]])/g, "\\$1");
+}
+
+export interface LinkRewrite {
+  text: string;
+  slug: string;
+}
+
+/**
+ * Rewrites artifact links outside of code and frontmatter. `fn` gets the text and slug of each link and returns
+ * the replacement, or null to keep it. Titles, spacing and everything that is not a rewritten link stay
+ * byte-for-byte identical.
+ */
+export function rewriteArtifactLinks(
+  markdown: string,
+  fn: (link: LinkRewrite) => LinkRewrite | null,
+): { markdown: string; changed: number } {
+  const { body } = splitFrontmatter(markdown);
+  const head = markdown.slice(0, markdown.length - body.length);
+  let out = "";
+  let last = 0;
+  let changed = 0;
+  for (const l of findArtifactLinks(body)) {
+    const r = fn({ text: l.text, slug: l.slug });
+    if (!r || (r.text === l.text && r.slug === l.slug)) continue;
+    out += body.slice(last, l.textStart) + r.text + LINK_MID + r.slug + l.tail;
+    last = l.end;
+    changed++;
   }
-  return links;
+  return { markdown: head + out + body.slice(last), changed };
+}
+
+/**
+ * Sets frontmatter values (JSON-quoted strings), keeping all other lines as they are. Adds missing keys.
+ * Creates a frontmatter block (with `version`) if the text has none.
+ */
+export function updateFrontmatter(text: string, updates: Record<string, string>, version: number): string {
+  const m = /^(---[ \t]*\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$))/.exec(text);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = m ? (m[2] as string).split(/\r?\n/) : Object.keys(updates).map(() => "");
+  if (!m) lines.length = 0;
+  for (const [key, value] of Object.entries(updates)) {
+    const line = `${key}: ${JSON.stringify(value)}`;
+    const i = lines.findIndex((l) => l.startsWith(`${key}:`));
+    if (i >= 0) lines[i] = line;
+    else lines.push(line);
+  }
+  if (m) return m[1] + lines.join(eol) + m[3] + text.slice(m[0].length);
+  lines.push(`version: ${version}`);
+  return `---${eol}${lines.join(eol)}${eol}---${eol}${text === "" ? "" : eol + text}`;
 }

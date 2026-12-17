@@ -34,7 +34,7 @@ function parseLimit(value: unknown): number {
   return n;
 }
 
-function parseBoolean(value: unknown, field: string): boolean {
+export function parseBoolean(value: unknown, field: string): boolean {
   if (value === undefined || value === "" || value === false || value === "false") return false;
   if (value === true || value === "true") return true;
   throw new CommandError("validation", `${field} must be true or false`);

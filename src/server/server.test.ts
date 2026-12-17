@@ -111,3 +111,34 @@ describe("GET /api/artifacts", () => {
     expect((await get("/api/artifacts?limit=0")).status).toBe(400);
   });
 });
+
+describe("move commands over HTTP", () => {
+  const cmd = (name: string, body: unknown) =>
+    fetch(`http://127.0.0.1:${running.port}/api/commands/${name}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("renames, changes type, and maps errors", async () => {
+    for (const t of ["Entity", "Event"]) await post(JSON.stringify({ name: t, color: "#ff0000", icon: "Box" }));
+    await cmd("add-artifact", { name: "B", type: "Entity" });
+    await cmd("add-artifact", { name: "A", type: "Entity", content: "[b](/artifacts/entity-b)" });
+
+    const dry = await cmd("rename-artifact", { slug: "entity-b", name: "C", dryRun: true });
+    expect(dry.status).toBe(200);
+    expect((await readFile(join(root, "artifacts", "entity-a.v1.md"), "utf8"))).toContain("entity-b");
+
+    const renamed = await cmd("rename-artifact", { slug: "entity-b", name: "C" });
+    expect(await renamed.json()).toMatchObject({ newSlug: "entity-c", dryRun: false });
+    expect(await readFile(join(root, "artifacts", "entity-a.v1.md"), "utf8")).toContain("[b](/artifacts/entity-c)") // text differs from the old name "B", so it is kept;
+
+    const changed = await cmd("change-artifact-type", { slug: "entity-c", type: "Event" });
+    expect(await changed.json()).toMatchObject({ newSlug: "event-c", type: "Event" });
+    expect(await readFile(join(root, "artifacts", "entity-a.v1.md"), "utf8")).toContain("/artifacts/event-c");
+
+    expect((await cmd("rename-artifact", { slug: "nope", name: "X" })).status).toBe(404);
+    expect((await cmd("rename-artifact", { slug: "entity-a", name: "A" })).status).toBe(400);
+    expect((await cmd("change-artifact-type", { slug: "entity-a", type: "Nope" })).status).toBe(400);
+  });
+});

@@ -11,6 +11,9 @@ import { addArtifact } from "../core/add-artifact.js";
 import { ArtifactIndex } from "../core/artifact-index.js";
 import { getArtifact } from "../core/get-artifact.js";
 import { listArtifacts } from "../core/list-artifacts.js";
+import { changeArtifactType } from "../core/change-artifact-type.js";
+import { renameArtifact } from "../core/rename-artifact.js";
+import type { MoveArtifactResult } from "../shared/types.js";
 import { CommandError } from "../core/errors.js";
 
 const HELP = `graph-specs - organize markdown specs as a graph
@@ -24,6 +27,10 @@ Usage:
                                      Update color and/or icon of an existing artifact type
   graph-specs add-artifact --name <name> --type <type-name> [--content <markdown>]
                                      Add an artifact (writes specs/artifacts/<type>-<name>.v1.md)
+  graph-specs rename-artifact <slug> --name <new-name> [--dry-run]
+                                     Rename an artifact (new slug) and update all links to it
+  graph-specs change-artifact-type <slug> --type <type-name> [--dry-run]
+                                     Change the type of an artifact (new slug) and update all links to it
   graph-specs list-artifacts [--type <t>] [--q <text>] [--limit <n>] [--after <slug>] [--include-content] [--all]
                                      Print artifacts with relationships as JSON lines (one page, or all with --all);
                                      the next cursor is printed to stderr
@@ -72,6 +79,12 @@ async function indexOf(cwd: string): Promise<ArtifactIndex> {
   return new ArtifactIndex(resolveSpecsRoot(cwd, config), 60_000);
 }
 
+function printMove(r: MoveArtifactResult): void {
+  console.log(`${r.dryRun ? "Would move" : "Moved"} artifact ${r.oldSlug} -> ${r.newSlug}`);
+  for (const f of r.renamedFiles) console.log(`  rename ${f.from} -> ${f.to}`);
+  for (const f of r.updatedFiles) console.log(`  update ${f}`);
+}
+
 async function main(argv: string[]): Promise<number> {
   const { positionals, values } = parseArgs({
     args: argv,
@@ -88,6 +101,7 @@ async function main(argv: string[]): Promise<number> {
       after: { type: "string" },
       "include-content": { type: "boolean" },
       all: { type: "boolean" },
+      "dry-run": { type: "boolean" },
     },
   });
   const [command = "serve", ...args] = positionals;
@@ -121,6 +135,16 @@ async function main(argv: string[]): Promise<number> {
       const { name, type, content } = values;
       const artifact = await addArtifact(resolveSpecsRoot(cwd, config), { name, type, content });
       console.log(`Added artifact "${artifact.name}" (artifacts/${artifact.file})`);
+      return 0;
+    }
+    case "rename-artifact": {
+      const index = await indexOf(cwd);
+      printMove(await renameArtifact(index.specsRoot, { slug: args[0], name: values.name, dryRun: values["dry-run"] }));
+      return 0;
+    }
+    case "change-artifact-type": {
+      const index = await indexOf(cwd);
+      printMove(await changeArtifactType(index.specsRoot, { slug: args[0], type: values.type, dryRun: values["dry-run"] }));
       return 0;
     }
     case "list-artifacts": {

@@ -56,3 +56,17 @@ export interface ArtifactPage {
   /** Pass as `after` to get the next page, null on the last page. */
   nextCursor: string | null;
 }
+
+/** Result of Rename Artifact / Change Artifact Type. Paths are relative to the specs root. */
+export interface MoveArtifactResult {
+  oldSlug: string;
+  newSlug: string;
+  name: string;
+  type: string;
+  /** Artifact files that got a new file name (all versions). */
+  renamedFiles: { from: string; to: string }[];
+  /** Files whose content changed (frontmatter and/or links), by their path after the move. */
+  updatedFiles: string[];
+  /** true if nothing was written. */
+  dryRun: boolean;
+}
