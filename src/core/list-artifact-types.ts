@@ -21,7 +21,9 @@ export async function listArtifactTypes(specsRoot: string): Promise<ArtifactType
       try {
         const type = JSON.parse(await readFile(join(dir, file), "utf8")) as Partial<ArtifactType>;
         if (typeof type.name === "string" && typeof type.color === "string" && typeof type.icon === "string") {
-          items.push({ name: type.name, color: type.color, icon: type.icon, file });
+          const item: ArtifactTypeList["items"][number] = { name: type.name, color: type.color, icon: type.icon, file };
+          if (typeof type.category === "string" && type.category.trim() !== "") item.category = type.category.trim();
+          items.push(item);
         }
       } catch {
         /* skip unreadable or invalid file */

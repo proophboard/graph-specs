@@ -21,6 +21,8 @@ export interface ArtifactType {
   color: string;
   /** lucide-react icon name in PascalCase, e.g. "ShoppingCart" (same icon set as prooph board). */
   icon: string;
+  /** Optional grouping label shown in the type list and pickers. Defaults to "Misc". */
+  category?: string;
 }
 
 /** An artifact, stored as `<specsRoot>/artifacts/<slug>.v<version>.md`. */

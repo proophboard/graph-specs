@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactType } from "../shared/types.js";
-import { toKebabCase, validateColor, validateIcon } from "./add-artifact-type.js";
+import { toKebabCase, validateCategory, validateColor, validateIcon } from "./add-artifact-type.js";
 import { CommandError } from "./errors.js";
 
 export interface UpdateArtifactTypeInput {
@@ -9,9 +9,11 @@ export interface UpdateArtifactTypeInput {
   name?: unknown;
   color?: unknown;
   icon?: unknown;
+  /** Optional grouping label. Pass empty string to remove it. */
+  category?: unknown;
 }
 
-const ALLOWED_FIELDS = new Set(["name", "color", "icon"]);
+const ALLOWED_FIELDS = new Set(["name", "color", "icon", "category"]);
 
 /**
  * Command: Update Artifact Type.
@@ -32,11 +34,12 @@ export async function updateArtifactType(
   if (typeof input.name !== "string" || toKebabCase(input.name) === "") {
     throw new CommandError("validation", "name is required to identify the artifact type");
   }
-  if (input.color === undefined && input.icon === undefined) {
-    throw new CommandError("validation", "provide color and/or icon to update");
+  if (input.color === undefined && input.icon === undefined && input.category === undefined) {
+    throw new CommandError("validation", "provide color, icon and/or category to update");
   }
   const color = input.color === undefined ? undefined : validateColor(input.color);
   const icon = input.icon === undefined ? undefined : validateIcon(input.icon);
+  const category = input.category === undefined ? undefined : validateCategory(input.category);
 
   const file = `${toKebabCase(input.name)}.json`;
   const path = join(specsRoot, "types", file);
@@ -50,10 +53,16 @@ export async function updateArtifactType(
     throw err;
   }
   // Spread keeps the stored name (and any other stored properties) untouched.
+  // Build updated: strip category if set to empty, otherwise merge.
+  const { category: _oldCat, ...existingWithoutCat } = existing as ArtifactType & { category?: string };
   const updated: ArtifactType = {
-    ...existing,
+    ...existingWithoutCat,
     ...(color !== undefined && { color }),
     ...(icon !== undefined && { icon }),
+    // category from input wins; if not passed, preserve existing; undefined means remove
+    ...(input.category !== undefined
+      ? (category !== undefined ? { category } : {})
+      : (_oldCat !== undefined ? { category: _oldCat } : {})),
   };
   await writeFile(path, JSON.stringify(updated, null, 2) + "\n");
   return { ...updated, file };

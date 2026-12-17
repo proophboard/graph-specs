@@ -34,6 +34,16 @@ describe("addArtifactType", () => {
     });
   });
 
+  it("stores category when provided, omits it when absent or empty", async () => {
+    const r = await addArtifactType(root, { name: "UI Screen", color: "blue-1", icon: "Monitor", category: "UI" });
+    expect(r.category).toBe("UI");
+    expect(JSON.parse(await readFile(join(root, "types", "ui-screen.json"), "utf8")).category).toBe("UI");
+    // empty / absent category -> omitted from file
+    const r2 = await addArtifactType(root, { name: "Event", color: "orange-2", icon: "Zap", category: "" });
+    expect(r2.category).toBeUndefined();
+    expect(JSON.parse(await readFile(join(root, "types", "event.json"), "utf8")).category).toBeUndefined();
+  });
+
   it("rejects a name that maps to an existing file and keeps the original", async () => {
     await addArtifactType(root, { name: "Order Item", color: "gray-1", icon: "Package" });
     await expect(

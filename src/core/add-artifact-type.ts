@@ -32,12 +32,22 @@ export function validateIcon(icon: unknown): string {
   return icon.trim();
 }
 
+export function validateCategory(category: unknown): string | undefined {
+  if (category === undefined || category === null || category === "") return undefined;
+  if (typeof category !== "string") throw new CommandError("validation", "category must be a string");
+  const trimmed = category.trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
 export function validateArtifactType(input: Partial<Record<keyof ArtifactType, unknown>>): ArtifactType {
   const { name } = input;
   if (typeof name !== "string" || toKebabCase(name) === "") {
     throw new CommandError("validation", "name is required and must contain letters or digits");
   }
-  return { name: name.trim(), color: validateColor(input.color), icon: validateIcon(input.icon) };
+  const type: ArtifactType = { name: name.trim(), color: validateColor(input.color), icon: validateIcon(input.icon) };
+  const category = validateCategory(input.category);
+  if (category !== undefined) type.category = category;
+  return type;
 }
 
 /**

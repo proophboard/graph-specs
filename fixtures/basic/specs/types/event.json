@@ -1,5 +1,6 @@
 {
   "name": "Event",
   "color": "orange-2",
-  "icon": "Zap"
+  "icon": "Zap",
+  "category": "Information Flow"
 }

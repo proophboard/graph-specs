@@ -1,5 +1,6 @@
 {
   "name": "Read Model",
   "color": "green-2",
-  "icon": "Table"
+  "icon": "Table",
+  "category": "Information Flow"
 }

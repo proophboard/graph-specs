@@ -21,6 +21,8 @@ export function TypesView({ selected }: { selected: string | null }) {
   }, [artifacts]);
   const current = types.find((t) => keyOf(t) === selected);
 
+  const groups = useMemo(() => groupByCategory(types), [types]);
+
   return (
     <>
       <section className="main" aria-label="Artifact types">
@@ -31,22 +33,29 @@ export function TypesView({ selected }: { selected: string | null }) {
             <p>Types give artifacts an icon and a color. Create one to start adding artifacts.</p>
           </div>
         ) : (
-          <ul className="list">
-            {types.map((t) => (
-              <li key={t.file}>
-                <button
-                  type="button"
-                  className="row"
-                  aria-current={current === t}
-                  onClick={() => navigate({ view: "types", id: keyOf(t) })}
-                >
-                  <TypeBadge color={t.color} icon={t.icon} />
-                  <span className="name">{t.name}</span>
-                  <span className="count">{plural(counts.get(keyOf(t)) ?? 0)}</span>
-                </button>
-              </li>
+          <div className="list">
+            {groups.map(({ category, items }) => (
+              <div key={category} className="type-group">
+                <div className="type-group-label">{category}</div>
+                <ul className="type-group-items">
+                  {items.map((t) => (
+                    <li key={t.file}>
+                      <button
+                        type="button"
+                        className="row"
+                        aria-current={current === t}
+                        onClick={() => navigate({ view: "types", id: keyOf(t) })}
+                      >
+                        <TypeBadge color={t.color} icon={t.icon} />
+                        <span className="name">{t.name}</span>
+                        <span className="count">{plural(counts.get(keyOf(t)) ?? 0)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </section>
       {current && <TypeSidebar key={keyOf(current)} type={current} count={counts.get(keyOf(current)) ?? 0} />}
@@ -54,10 +63,28 @@ export function TypesView({ selected }: { selected: string | null }) {
   );
 }
 
+function groupByCategory(types: TypeEntry[]): { category: string; items: TypeEntry[] }[] {
+  const MISC = "Misc";
+  const order: string[] = [];
+  const map = new Map<string, TypeEntry[]>();
+  for (const t of types) {
+    const cat = t.category ?? MISC;
+    if (!map.has(cat)) { map.set(cat, []); order.push(cat); }
+    map.get(cat)!.push(t);
+  }
+  if (order.includes(MISC) && order[order.length - 1] !== MISC) {
+    order.splice(order.indexOf(MISC), 1);
+    order.push(MISC);
+  }
+  return order.map((cat) => ({ category: cat, items: map.get(cat)! }));
+}
+
 function TypeSidebar({ type, count }: { type: TypeEntry; count: number }) {
   const { refresh } = useData();
   const toast = useToast();
   const [name, setName] = useState(type.name);
+  const [category, setCategory] = useState(type.category ?? "");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -68,6 +95,18 @@ function TypeSidebar({ type, count }: { type: TypeEntry; count: number }) {
       await refresh();
     } catch (err) {
       toast.error(errorMessage(err));
+    }
+  };
+
+  const saveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCategoryError(null);
+    try {
+      await api.updateArtifactType({ name: type.name, category: category.trim() });
+      await refresh();
+      toast.success("Category updated.");
+    } catch (err) {
+      setCategoryError(errorMessage(err));
     }
   };
 
@@ -124,6 +163,26 @@ function TypeSidebar({ type, count }: { type: TypeEntry; count: number }) {
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>
             Renaming also renames the slugs of this type's artifacts and updates all links to them.
           </p>
+        </form>
+        <form className="field" onSubmit={saveCategory}>
+          <label htmlFor="type-category" className="label">Category <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              id="type-category"
+              className="input"
+              placeholder="e.g. Backend, UI, Information Flow"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="btn"
+              disabled={category.trim() === (type.category ?? "")}
+            >
+              Save
+            </button>
+          </div>
+          {categoryError && <p className="error-text">{categoryError}</p>}
         </form>
         <div className="field">
           <span className="label">Color</span>
@@ -202,6 +261,7 @@ export function NewTypeDialog({ onClose }: { onClose: () => void }) {
   const { refresh } = useData();
   const toast = useToast();
   const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
   const [color, setColor] = useState("blue-1");
   const [icon, setIcon] = useState("Box");
   const [error, setError] = useState<string | null>(null);
@@ -212,7 +272,7 @@ export function NewTypeDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const created = await api.addArtifactType({ name, color, icon });
+      const created = await api.addArtifactType({ name, category: category.trim() || undefined, color, icon });
       await refresh();
       navigate({ view: "types", id: created.file.replace(/\.json$/, "") });
       toast.success(`Created type ${created.name}`);
@@ -229,6 +289,16 @@ export function NewTypeDialog({ onClose }: { onClose: () => void }) {
         <div className="field">
           <label htmlFor="new-type-name">Name</label>
           <input id="new-type-name" className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="new-type-category" className="label">Category <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></label>
+          <input
+            id="new-type-category"
+            className="input"
+            placeholder="e.g. Backend, UI, Information Flow"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          />
         </div>
         <div className="field">
           <span className="label">Color</span>

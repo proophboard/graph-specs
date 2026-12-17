@@ -58,7 +58,7 @@ export const api = {
   getArtifact: (slug: string) => request<ArtifactDetail>(`/api/artifacts/${encodeURIComponent(slug)}`),
 
   addArtifactType: (input: ArtifactType) => command<ArtifactType & { file: string }>("add-artifact-type", input),
-  updateArtifactType: (input: { name: string; color?: string; icon?: string }) =>
+  updateArtifactType: (input: { name: string; color?: string; icon?: string; category?: string }) =>
     command<ArtifactType & { file: string }>("update-artifact-type", input),
   renameArtifactType: (input: { name: string; newName: string; dryRun?: boolean }) =>
     command<RenameArtifactTypeResult>("rename-artifact-type", input),

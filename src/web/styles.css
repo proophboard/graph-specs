@@ -394,3 +394,14 @@ dialog p { margin: 0; line-height: 1.5; }
 .type-options li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
 .type-options li.active { background: hsl(var(--accent)); }
 .type-options .check { color: hsl(var(--primary)); }
+
+/* Type category groups (TypesView list and TypeSelect dropdown) */
+.list { gap: 0; }
+.type-group { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 8px; }
+.type-group + .type-group { border-top: 1px solid hsl(var(--border)); padding-top: 18px; }
+.type-group-label { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: hsl(var(--muted-foreground)); padding: 0 4px 4px; }
+.type-group-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.type-options-group { list-style: none; }
+.type-options-group + .type-options-group { border-top: 1px solid hsl(var(--border) / 0.6); margin-top: 4px; padding-top: 4px; }
+.type-options-group-label { padding: 4px 8px 2px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: hsl(var(--muted-foreground)); }
+.type-options-group ul { list-style: none; margin: 0; padding: 0; }

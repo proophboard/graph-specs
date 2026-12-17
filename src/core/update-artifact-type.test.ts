@@ -28,6 +28,22 @@ describe("updateArtifactType", () => {
     expect(await read("order-item.json")).toEqual({ name: "Order Item", color: "blue-2", icon: "Package" });
   });
 
+  it("sets, updates and removes category", async () => {
+    await updateArtifactType(root, { name: "Order Item", category: "Backend" });
+    expect(await read("order-item.json")).toMatchObject({ category: "Backend" });
+    await updateArtifactType(root, { name: "Order Item", category: "UI" });
+    expect(await read("order-item.json")).toMatchObject({ category: "UI" });
+    // empty string removes the category
+    await updateArtifactType(root, { name: "Order Item", category: "" });
+    expect((await read("order-item.json")).category).toBeUndefined();
+  });
+
+  it("preserves existing category when not passed", async () => {
+    await updateArtifactType(root, { name: "Order Item", category: "Backend" });
+    await updateArtifactType(root, { name: "Order Item", color: "red-1" });
+    expect(await read("order-item.json")).toMatchObject({ category: "Backend" });
+  });
+
   it("finds the type by any spelling that maps to the same file, without renaming it", async () => {
     await updateArtifactType(root, { name: "order-item", color: "gray-2" });
     expect((await read("order-item.json")).name).toBe("Order Item");
@@ -41,7 +57,7 @@ describe("updateArtifactType", () => {
   });
 
   it("rejects missing changes, invalid values and unknown types", async () => {
-    await expect(updateArtifactType(root, { name: "Order Item" })).rejects.toMatchObject({ code: "validation" });
+    await expect(updateArtifactType(root, { name: "Order Item" })).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(/color|icon|category/) });
     await expect(updateArtifactType(root, { color: "gray-2" })).rejects.toMatchObject({ code: "validation" });
     await expect(updateArtifactType(root, { name: "Order Item", color: "red" })).rejects.toMatchObject({
       code: "validation",
