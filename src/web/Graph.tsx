@@ -50,8 +50,11 @@ export function Graph({ focus, onFocus, onFocusRequest }: {
     const el = graphRef.current;
     if (!el) return;
     const onKey = (e: KeyboardEvent) => {
-      // Don't steal keys when focus is inside the graph's own buttons or the sidebar.
+      // Don't steal keys when focus is inside the graph's own buttons or the sidebar,
+      // or any input / textarea / select (e.g. the search box, rename fields).
       const active = document.activeElement;
+      const tag = (active as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (active && active !== el && (active as HTMLElement).closest?.(".graph, .sidebar")) return;
       if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();

@@ -1,17 +1,29 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { forwardRef, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useData } from "./data";
 import { TypeBadge, TypeChip } from "./icons";
 import { searchArtifacts } from "./search";
 
+export interface ArtifactSearchHandle {
+  focus: () => void;
+}
+
 /** Combobox: type to find an artifact by name, type or slug; Enter or click focuses it. */
-export function ArtifactSearch({ onPick }: { onPick: (slug: string) => void }) {
+export const ArtifactSearch = forwardRef<ArtifactSearchHandle, { onPick: (slug: string) => void }>(function ArtifactSearch({ onPick }, ref) {
   const { artifacts, typeFor } = useData();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      input.current?.focus();
+      input.current?.select();
+    },
+  }));
+
   const results = useMemo(() => searchArtifacts(artifacts, query), [artifacts, query]);
 
   const pick = (slug: string) => {
@@ -86,4 +98,4 @@ export function ArtifactSearch({ onPick }: { onPick: (slug: string) => void }) {
       )}
     </div>
   );
-}
+});

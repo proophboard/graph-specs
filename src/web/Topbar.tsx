@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Laptop, Moon, Palette, Plus, Sun } from "lucide-react";
-import { ArtifactSearch } from "./ArtifactSearch";
+import { ArtifactSearch, type ArtifactSearchHandle } from "./ArtifactSearch";
 import { NewArtifactDialog } from "./NewArtifactDialog";
 import { useData } from "./data";
 import { navigate, useRoute } from "./route";
@@ -15,7 +15,10 @@ const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
 ];
 
 /** Search and create actions of the current view. Everything view specific lives here, so views have no header. */
-function ViewActions({ onCreate }: { onCreate: (what: "artifact" | "type") => void }) {
+function ViewActions({ onCreate, searchRef }: {
+  onCreate: (what: "artifact" | "type") => void;
+  searchRef: React.RefObject<ArtifactSearchHandle | null>;
+}) {
   const route = useRoute();
   const { types } = useData();
   if (route.view === "types") {
@@ -30,7 +33,7 @@ function ViewActions({ onCreate }: { onCreate: (what: "artifact" | "type") => vo
   }
   return (
     <>
-      <ArtifactSearch onPick={(slug) => navigate({ view: "artifacts", id: slug })} />
+      <ArtifactSearch ref={searchRef} onPick={(slug) => navigate({ view: "artifacts", id: slug })} />
       <span className="spacer" />
       <button
         type="button"
@@ -48,6 +51,19 @@ function ViewActions({ onCreate }: { onCreate: (what: "artifact" | "type") => vo
 export function Topbar() {
   const { choice, setChoice } = useTheme();
   const [creating, setCreating] = useState<"artifact" | "type" | null>(null);
+  const searchRef = useRef<ArtifactSearchHandle>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key !== "f") return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest?.(".md-editor")) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <header className="topbar">
       <div className="brand">
@@ -58,7 +74,7 @@ export function Topbar() {
         <span className="product">graph-specs</span>
       </div>
       <div className="top-context">
-        <ViewActions onCreate={setCreating} />
+        <ViewActions onCreate={setCreating} searchRef={searchRef} />
       </div>
       <nav className="top-menu" aria-label="Top menu">
         <MenuButton label="Theme settings" icon={<Palette size={20} aria-hidden />}>
