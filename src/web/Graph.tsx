@@ -22,11 +22,15 @@ interface EdgeShape {
  * Focused artifact in the middle, incoming relationships on the left (arrows point to the focus), outgoing on the
  * right (arrows point away from it). Labels sit on the edges. Edges are measured from the rendered nodes.
  */
-export function Graph({ focus, onFocus, onFocusRequest }: {
+export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditRequest }: {
   focus: ArtifactSummary;
   onFocus: (slug: string) => void;
   /** Called when the user wants to move focus to the sidebar editor (Ctrl+D). */
   onFocusRequest?: () => void;
+  /** Called when the user wants to delete the focused artifact (Delete key). */
+  onDeleteRequest?: () => void;
+  /** Called when the user wants to open the EditArtifactDialog (Ctrl+E). */
+  onEditRequest?: () => void;
 }) {
   const { bySlug, typeFor } = useData();
   const model = buildGraph(focus, bySlug);
@@ -62,9 +66,18 @@ export function Graph({ focus, onFocus, onFocusRequest }: {
           const list = navList;
           if (list.length === 0) return prev;
           if (!prev) {
-            // Start at focus
+            // Start at focus, but skip selecting it - immediately move to the first item in the appropriate direction
             const fi = list.findIndex((n) => n.col === "focus");
-            return { col: "focus", row: fi >= 0 ? fi : 0 };
+            if (e.key === "ArrowLeft") {
+              const inIdx = list.findIndex((n) => n.col === "in");
+              return inIdx >= 0 ? { col: "in", row: 0 } : { col: "focus", row: fi >= 0 ? fi : 0 };
+            } else if (e.key === "ArrowRight") {
+              const outIdx = list.findIndex((n) => n.col === "out");
+              return outIdx >= 0 ? { col: "out", row: 0 } : { col: "focus", row: fi >= 0 ? fi : 0 };
+            } else {
+              // ArrowUp/ArrowDown: stay at focus for now
+              return { col: "focus", row: fi >= 0 ? fi : 0 };
+            }
           }
           const curIdx = list.findIndex((n) => n.col === prev.col && n.slug === (prev.col === "focus" ? focus.slug : navList.find((x) => x.col === prev.col)?.slug ?? ""));
           const colOrder = ["in", "focus", "out"] as const;
@@ -92,6 +105,15 @@ export function Graph({ focus, onFocus, onFocusRequest }: {
         const item = colItems[cursor.row];
         if (item && item.col !== "focus") onFocus(item.slug);
         else if (item && item.col === "focus" && onFocusRequest) onFocusRequest();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "e") {
+        // Ctrl+E opens edit dialog for focused artifact
+        e.preventDefault();
+        if (onEditRequest) onEditRequest();
+        else if (onFocusRequest) onFocusRequest();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        // Delete or Backspace deletes focused artifact
+        e.preventDefault();
+        onDeleteRequest?.();
       } else if ((e.ctrlKey || e.metaKey) && e.key === "d") {
         e.preventDefault();
         if (onFocusRequest) onFocusRequest();

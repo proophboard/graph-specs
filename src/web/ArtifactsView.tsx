@@ -17,6 +17,7 @@ const open = (slug: string | null, replace = false) => navigate({ view: "artifac
 export function ArtifactsView({ selected }: { selected: string | null }) {
   const { artifacts, bySlug, types, loaded, error } = useData();
   const [creating, setCreating] = useState(false);
+  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const incomingSlug = useRef<string | null>(null);
   const panelRef = useRef<MarkdownPanelHandle>(null);
 
@@ -56,7 +57,7 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
           {focus ? (
             <Graph focus={focus} onFocus={(slug) => open(slug)} onFocusRequest={() => {
               panelRef.current?.startEditing();
-            }} />
+            }} onDeleteRequest={() => setDialog("delete")} onEditRequest={() => setDialog("edit")} />
           ) : (
             loaded &&
             !first && (
@@ -74,8 +75,10 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
       </section>
       {focus && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} incomingSlug={incomingSlug} onFocusGraph={() => {
         document.querySelector<HTMLElement>(".graph")?.focus();
-      }} />}
+      }} onDeleteRequest={() => setDialog("delete")} onEditRequest={() => setDialog("edit")} />}
       {creating && <NewArtifactDialog onClose={() => setCreating(false)} />}
+      {dialog === "edit" && focus && <EditArtifactDialog slug={focus.slug} name={focus.name} type={focus.type} incomingSlug={incomingSlug} onClose={() => setDialog(null)} />}
+      {dialog === "delete" && focus && <DeleteArtifactDialog slug={focus.slug} name={focus.name} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -132,31 +135,41 @@ function useSidebarResize() {
   return { width, resizing, onMouseDown };
 }
 
-function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph }: {
+function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteRequest, onEditRequest }: {
   slug: string;
   panelRef: React.RefObject<MarkdownPanelHandle | null>;
   incomingSlug: React.MutableRefObject<string | null>;
   onFocusGraph?: () => void;
+  onDeleteRequest?: () => void;
+  onEditRequest?: () => void;
 }) {
   const { version, bySlug, typeFor, refresh } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
 
   const { width, resizing, onMouseDown } = useSidebarResize();
 
   // Esc inside the sidebar (but not inside a dialog) returns focus to the graph.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      const active = document.activeElement as HTMLElement | null;
-      if (active?.closest?.("dialog")) return;
-      if (active?.closest?.(".md-editor")) return; // Monaco handles its own Esc
-      onFocusGraph?.();
+      if (e.key === "Escape") {
+        const active = document.activeElement as HTMLElement | null;
+        if (active?.closest?.("dialog")) return;
+        if (active?.closest?.(".md-editor")) return; // Monaco handles its own Esc
+        onFocusGraph?.();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        // Delete or Backspace deletes focused artifact
+        e.preventDefault();
+        onDeleteRequest?.();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "e" && !e.shiftKey && !e.altKey) {
+        // Ctrl+E opens edit dialog for focused artifact
+        e.preventDefault();
+        onEditRequest?.();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onFocusGraph]);
+  }, [onFocusGraph, onDeleteRequest, onEditRequest]);
 
   // Reload whenever the data changed (our own saves, other processes), so the view never shows stale markdown.
   useEffect(() => {
@@ -193,8 +206,8 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph }: {
         <MenuButton label="More actions" icon={<MoreVertical size={20} />}>
           {(close) => (
             <>
-              <MenuItem icon={<Pencil size={16} aria-hidden />} label="Edit" onSelect={() => { setDialog("edit"); close(); }} />
-              <MenuItem icon={<Trash2 size={16} aria-hidden />} label="Delete" onSelect={() => { setDialog("delete"); close(); }} />
+              <MenuItem icon={<Pencil size={16} aria-hidden />} label="Edit" onSelect={() => { onEditRequest?.(); close(); }} />
+              <MenuItem icon={<Trash2 size={16} aria-hidden />} label="Delete" onSelect={() => { onDeleteRequest?.(); close(); }} />
             </>
           )}
         </MenuButton>
@@ -213,8 +226,6 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph }: {
           />
         )}
       </div>
-      {dialog === "edit" && summary && type && <EditArtifactDialog slug={slug} name={summary.name} type={summary.type} incomingSlug={incomingSlug} onClose={() => setDialog(null)} />}
-      {dialog === "delete" && summary && <DeleteArtifactDialog slug={slug} name={summary.name} onClose={() => setDialog(null)} />}
     </aside>
   );
 }

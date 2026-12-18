@@ -192,11 +192,11 @@ function TypeSidebar({ type, count }: { type: TypeEntry; count: number }) {
           <span className="label">Icon</span>
           <IconPicker value={type.icon} onChange={(icon) => void update({ icon })} />
         </div>
-        <div>
-          <button type="button" className="btn danger" onClick={() => setDeleting(true)}>
-            <Trash2 size={16} aria-hidden /> Delete type
-          </button>
-        </div>
+      </div>
+      <div className="sidebar-footer">
+        <button type="button" className="btn danger" onClick={() => setDeleting(true)}>
+          <Trash2 size={16} aria-hidden /> Delete type
+        </button>
       </div>
       {deleting && <DeleteTypeDialog type={type} onClose={() => setDeleting(false)} />}
     </aside>
