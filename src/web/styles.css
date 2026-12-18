@@ -827,3 +827,183 @@ dialog p { margin: 0; line-height: 1.5; }
   opacity: 1;
   background: hsl(var(--foreground) / 0.1);
 }
+
+/* ── Cheat Sheet overlay ────────────────────────────────────── */
+
+.cs-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: hsl(var(--background) / 0.92);
+  backdrop-filter: blur(6px);
+  overflow-y: auto;
+  animation: fade-in 0.18s ease-out;
+}
+
+.cs-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 32px 48px;
+}
+
+.cs-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.cs-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: hsl(var(--foreground));
+}
+
+/* Two-column grid that collapses to one on narrow screens */
+.cs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
+  gap: 28px;
+}
+
+.cs-section {
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  padding: 22px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-card);
+}
+
+.cs-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--primary));
+}
+
+.cs-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: hsl(var(--foreground));
+}
+
+.cs-section-body p {
+  margin: 0;
+}
+
+.cs-section-body strong {
+  font-weight: 650;
+}
+
+.cs-section-body em {
+  color: hsl(var(--muted-foreground));
+  font-style: normal;
+  font-weight: 500;
+}
+
+.cs-section-body code {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.875em;
+  background: hsl(var(--primary) / 0.08);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.cs-pre {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: hsl(var(--muted));
+  overflow-x: auto;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  color: hsl(var(--foreground));
+}
+
+.cs-pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+.cs-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Keyboard shortcut table */
+.cs-shortcuts {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cs-shortcuts tr + tr td {
+  padding-top: 6px;
+}
+
+.cs-keys {
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 16px;
+  vertical-align: top;
+  padding-top: 1px;
+}
+
+.cs-desc {
+  font-size: 13.5px;
+  color: hsl(var(--foreground));
+  vertical-align: top;
+}
+
+.cs-sep {
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  margin: 0 1px;
+}
+
+.cs-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 1px 0 hsl(var(--border));
+}
+
+.cs-shortcut-group-label {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+}
+
+.cs-shortcut-group-label:first-child {
+  margin-top: 0;
+}
