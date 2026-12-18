@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRightLeft, Check, Pencil, Plus, Shapes, Trash2, X } from "lucide-react";
+import { Check, MoreVertical, Pencil, Trash2, X } from "lucide-react";
 import type { DeleteArtifactResult } from "../shared/types";
 import { api, errorMessage, type ArtifactDetail } from "./api";
 import { useData } from "./data";
@@ -10,7 +10,7 @@ import { NewArtifactDialog } from "./NewArtifactDialog";
 import { navigate } from "./route";
 import { useToast } from "./toast";
 import { TypeSelect } from "./TypeSelect";
-import { ConfirmDialog, Dialog } from "./ui";
+import { ConfirmDialog, Dialog, MenuButton, MenuItem } from "./ui";
 
 const open = (slug: string | null, replace = false) => navigate({ view: "artifacts", id: slug }, { replace });
 
@@ -134,7 +134,7 @@ function ArtifactSidebar({ slug, panelRef, onFocusGraph }: {
   const { version, bySlug, typeFor, refresh } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"rename" | "type" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
 
   const { width, resizing, onMouseDown } = useSidebarResize();
 
@@ -183,19 +183,16 @@ function ArtifactSidebar({ slug, panelRef, onFocusGraph }: {
             v{summary?.version} · <span className="mono">{slug}</span>
           </div>
         </div>
+        <MenuButton label="More actions" icon={<MoreVertical size={20} />}>
+          {(close) => (
+            <>
+              <MenuItem icon={<Pencil size={16} aria-hidden />} label="Edit" onSelect={() => { setDialog("edit"); close(); }} />
+              <MenuItem icon={<Trash2 size={16} aria-hidden />} label="Delete" onSelect={() => { setDialog("delete"); close(); }} />
+            </>
+          )}
+        </MenuButton>
       </div>
       <div className="sidebar-body">
-        <div className="actions">
-          <button type="button" className="btn sm" onClick={() => setDialog("rename")}>
-            <Pencil size={16} aria-hidden /> Rename
-          </button>
-          <button type="button" className="btn sm" onClick={() => setDialog("type")}>
-            <Shapes size={16} aria-hidden /> Change type
-          </button>
-          <button type="button" className="btn sm danger" onClick={() => setDialog("delete")}>
-            <Trash2 size={16} aria-hidden /> Delete
-          </button>
-        </div>
         {loadError && <p className="error-text">{loadError}</p>}
         {detail && (
           <MarkdownPanel
@@ -209,74 +206,41 @@ function ArtifactSidebar({ slug, panelRef, onFocusGraph }: {
           />
         )}
       </div>
-      {dialog === "rename" && summary && <RenameDialog slug={slug} name={summary.name} onClose={() => setDialog(null)} />}
-      {dialog === "type" && summary && <ChangeTypeDialog slug={slug} current={summary.type} onClose={() => setDialog(null)} />}
+      {dialog === "edit" && summary && type && <EditArtifactDialog slug={slug} name={summary.name} type={summary.type} onClose={() => setDialog(null)} />}
       {dialog === "delete" && summary && <DeleteArtifactDialog slug={slug} name={summary.name} onClose={() => setDialog(null)} />}
     </aside>
   );
 }
 
-function RenameDialog({ slug, name: current, onClose }: { slug: string; name: string; onClose: () => void }) {
-  const { refresh } = useData();
-  const toast = useToast();
-  const [name, setName] = useState(current);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await api.renameArtifact({ slug, name });
-      await refresh();
-      open(result.newSlug, true);
-      toast.success(`Renamed. ${result.updatedFiles.length} file(s) updated.`);
-      onClose();
-    } catch (err) {
-      setError(errorMessage(err));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog title="Rename artifact" onClose={onClose}>
-      <form onSubmit={submit} style={{ padding: 0 }}>
-        <div className="field">
-          <label htmlFor="rename-name">Name</label>
-          <input id="rename-name" className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <p className="muted">The slug changes with the name. Links to this artifact are updated everywhere.</p>
-        {error && <p className="error-text">{error}</p>}
-        <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>
-            <X size={18} aria-hidden /> Cancel
-          </button>
-          <button type="submit" className="btn primary" disabled={busy || name.trim() === "" || name.trim() === current}>
-            <Check size={18} aria-hidden /> Rename
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-function ChangeTypeDialog({ slug, current, onClose }: { slug: string; current: string; onClose: () => void }) {
+function EditArtifactDialog({ slug, name: currentName, type: currentType, onClose }: { slug: string; name: string; type: string; onClose: () => void }) {
   const { refresh, types } = useData();
   const toast = useToast();
-  const [type, setType] = useState(current);
+  const [name, setName] = useState(currentName);
+  const [type, setType] = useState(currentType);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const typeFor = (typeName: string) => types.find((t) => t.name === typeName);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const result = await api.changeArtifactType({ slug, type });
+      const promises: Array<Promise<unknown>> = [];
+      if (name !== currentName) {
+        promises.push(api.renameArtifact({ slug, name }));
+      }
+      if (type !== currentType) {
+        promises.push(api.changeArtifactType({ slug, type }));
+      }
+      if (promises.length > 0) {
+        await Promise.all(promises);
+      }
       await refresh();
-      open(result.newSlug, true);
-      toast.success(`Type changed. ${result.updatedFiles.length} file(s) updated.`);
+      const newSlug = `${type.toLowerCase().replace(/\s+/g, '-')}-${name.toLowerCase().replace(/\s+/g, '-')}`;
+      open(newSlug, true);
+      toast.success(`Updated.`);
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -285,20 +249,24 @@ function ChangeTypeDialog({ slug, current, onClose }: { slug: string; current: s
   };
 
   return (
-    <Dialog title="Change type" onClose={onClose}>
+    <Dialog title="Edit artifact" onClose={onClose}>
       <form onSubmit={submit} style={{ padding: 0 }}>
         <div className="field">
-          <label htmlFor="change-type">Type</label>
-          <TypeSelect id="change-type" value={type} onChange={setType} />
+          <label htmlFor="edit-type">Type</label>
+          <TypeSelect id="edit-type" value={type} onChange={setType} />
         </div>
-        <p className="muted">The slug starts with the type, so it changes too. Links to this artifact are updated everywhere.</p>
+        <div className="field">
+          <label htmlFor="edit-name">Name</label>
+          <input id="edit-name" className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <p className="muted">Changes are applied together. Links to this artifact are updated everywhere.</p>
         {error && <p className="error-text">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onClose}>
             <X size={18} aria-hidden /> Cancel
           </button>
-          <button type="submit" className="btn primary" disabled={busy || type === current}>
-            <ArrowRightLeft size={18} aria-hidden /> Change type
+          <button type="submit" className="btn primary" disabled={busy || name.trim() === "" || type === currentType && name === currentName}>
+            <Check size={18} aria-hidden /> Save
           </button>
         </div>
       </form>
