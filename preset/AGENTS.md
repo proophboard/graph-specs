@@ -62,6 +62,24 @@ Edge labels and direction:
 [label](/artifacts/target-slug "<- edge label")   # incoming (reverse direction)
 ```
 
+**Validate link direction before writing.** The direction of an edge carries semantic meaning, as well as the edge label, and determines how the graph reads. Always ask: which artifact is the logical source of this relationship? Put the link in the source artifact as an outgoing link. If you need to mention a relationship inside the target artifact instead, use the `"<- label"` syntax to keep the source correct in the graph, but make sure that the edge label matches the link direction, see example.
+
+Example — a page that belongs to an application:
+
+```markdown
+# Wrong: link placed in the child, edge points child → parent
+# (Artifacts View content)
+Part of [Web UI](/artifacts/surface-web-ui "part of")
+# → graph shows: Artifacts View --part of--> Web UI  ✗
+
+# Correct: use incoming arrow so the edge still originates from the parent
+# (Artifacts View content)
+Part of [Web UI](/artifacts/surface-web-ui "<- contains")
+# → graph shows: Web UI --contains--> Artifacts View  ✓
+```
+
+A quick check: after creating or updating a link, run `get-artifact` on both ends and confirm that `direction: "incoming"` appears on the intended source and `direction: "outgoing"` on the intended target.
+
 ### 5. Update content
 
 ```sh
