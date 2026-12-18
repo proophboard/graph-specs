@@ -570,3 +570,260 @@ dialog p { margin: 0; line-height: 1.5; }
   background: hsl(var(--c) / calc(var(--tint) + 0.06));
   border-color: hsl(var(--c) / calc(var(--tint-border) + 0.1));
 }
+
+/* ── Graph filter button + popover ──────────────────────────── */
+
+/* Slot in the top-right corner of the canvas (position: relative) */
+.canvas-filter-slot {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+}
+
+/* The filter toggle button */
+.graph-filter-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.graph-filter-btn.active {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.12);
+}
+.graph-filter-btn.active:hover {
+  background: hsl(var(--primary) / 0.2);
+}
+
+/* Badge counter on the filter button */
+.graph-filter-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* The popover panel */
+.graph-filter-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 280px;
+  max-height: min(480px, calc(100vh - 120px));
+  overflow-y: auto;
+  padding: 0;
+  background: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+  border: 1px solid hsl(var(--border));
+  border-radius: 14px;
+  box-shadow: var(--shadow-popup);
+  animation: pop-in 0.15s ease-out;
+}
+
+.graph-filter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 8px;
+  border-bottom: 1px solid hsl(var(--border));
+  position: sticky;
+  top: 0;
+  background: hsl(var(--popover));
+  z-index: 1;
+}
+
+.graph-filter-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Each section (Types / Tags) */
+.graph-filter-section {
+  padding: 10px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.graph-filter-section + .graph-filter-section {
+  border-top: 1px solid hsl(var(--border));
+}
+
+.graph-filter-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+  margin-bottom: 2px;
+}
+
+/* Category group within Types */
+.graph-filter-category {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.graph-filter-category + .graph-filter-category {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid hsl(var(--border) / 0.6);
+}
+
+.graph-filter-category-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+}
+.graph-filter-category-row:hover {
+  background: hsl(var(--accent));
+}
+
+.graph-filter-category-name {
+  flex: 1;
+}
+
+/* Individual type checkboxes */
+.graph-filter-types {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-left: 20px;
+}
+
+.graph-filter-type-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.graph-filter-type-row:hover {
+  background: hsl(var(--accent));
+}
+
+/* Reuse .chip but inside the filter we override height so it's compact */
+.graph-filter-type-chip.chip {
+  height: 20px;
+  font-size: 11.5px;
+}
+
+/* Empty state inside the section */
+.graph-filter-empty {
+  margin: 0;
+  font-size: 13px;
+  color: hsl(var(--muted-foreground));
+}
+
+/* Tag input */
+.graph-filter-tag-input-wrap {
+  position: relative;
+}
+
+.graph-filter-tag-input {
+  height: 34px;
+  font-size: 13px;
+}
+
+/* Autocomplete dropdown under the tag input — rendered position:fixed via inline style to escape overflow:auto */
+.graph-filter-tag-suggestions {
+  z-index: 50;
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: hsl(var(--popover));
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  box-shadow: var(--shadow-popup);
+  animation: pop-in 0.1s ease-out;
+}
+
+.graph-filter-tag-suggestions li {
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  color: hsl(var(--foreground));
+}
+.graph-filter-tag-suggestions li.active,
+.graph-filter-tag-suggestions li:hover {
+  background: hsl(var(--accent));
+}
+
+/* Active tag badges row */
+.graph-filter-active-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.graph-filter-active-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px 0 9px;
+  border-radius: 999px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--muted));
+  font-size: 12px;
+  font-weight: 500;
+  color: hsl(var(--foreground));
+}
+
+.graph-filter-active-tag--colored {
+  background: hsl(var(--c) / 0.12);
+  border-color: hsl(var(--c) / 0.35);
+  color: hsl(var(--c-fg));
+}
+
+.graph-filter-active-tag-label {
+  line-height: 1;
+}
+
+.graph-filter-active-tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  transition: opacity 0.12s, background 0.12s;
+}
+.graph-filter-active-tag-remove:hover {
+  opacity: 1;
+  background: hsl(var(--foreground) / 0.1);
+}

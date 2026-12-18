@@ -37,7 +37,7 @@ interface BracketShape {
  * Focused artifact in the middle, incoming relationships on the left (arrows point to the focus), outgoing on the
  * right (arrows point away from it). Labels sit on the edges. Edges are measured from the rendered nodes.
  */
-export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditRequest }: {
+export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditRequest, filterSlugs }: {
   focus: ArtifactSummary;
   onFocus: (slug: string) => void;
   /** Called when the user wants to move focus to the sidebar editor (Ctrl+D). */
@@ -46,9 +46,18 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   onDeleteRequest?: (slug: string) => void;
   /** Called when the user wants to open the EditArtifactDialog (Ctrl+E). */
   onEditRequest?: (slug: string) => void;
+  /** When set, only neighbors whose slug is in this set are shown (dangling links always shown). */
+  filterSlugs?: ReadonlySet<string>;
 }) {
   const { bySlug, typeFor, tagConfigFor } = useData();
-  const model = buildGraph(focus, bySlug, typeFor);
+  const rawModel = buildGraph(focus, bySlug, typeFor);
+  // Apply the filter: keep dangling links and any neighbor whose artifact passes the filter.
+  const model = filterSlugs
+    ? {
+        incoming: rawModel.incoming.filter((n) => !n.exists || filterSlugs.has(n.slug)),
+        outgoing: rawModel.outgoing.filter((n) => !n.exists || filterSlugs.has(n.slug)),
+      }
+    : rawModel;
   // Keyboard cursor: col = "in" | "focus" | "out", row = index within the col.
   const [cursor, setCursor] = useState<{ col: "in" | "focus" | "out"; row: number } | null>(null);
   const graphRef = useRef<HTMLDivElement>(null);
@@ -173,6 +182,10 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [navList, cursor, focus.slug, onFocus, onFocusRequest, onEditRequest, onDeleteRequest]);
+
+  // Stable string key that changes whenever the visible neighbor set changes (e.g. filter applied/cleared).
+  const neighborKey =
+    model.incoming.map((n) => n.slug).join(",") + "|" + model.outgoing.map((n) => n.slug).join(",");
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -300,7 +313,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
     observer.observe(el);
     el.querySelectorAll("[data-edge], [data-node='focus']").forEach((n) => observer.observe(n));
     return () => observer.disconnect();
-  }, [focus, bySlug]);
+  }, [focus, bySlug, neighborKey]);
 
   const focusType = typeFor(focus.type);
   const focusEffects = resolveTagEffects(focus.tags, tagConfigFor, focusType?.color ?? "");

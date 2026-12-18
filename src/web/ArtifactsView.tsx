@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Check, Loader, MoreVertical, Pencil, Trash2, X } from "lucide-react";
 import type { DeleteArtifactResult } from "../shared/types";
 import { api, errorMessage, type ArtifactDetail } from "./api";
 import { useData } from "./data";
 import { Graph } from "./Graph";
+import { GraphFilter } from "./GraphFilter";
 import { TypeBadge, TypeChip } from "./icons";
 import { MarkdownPanel, type MarkdownPanelHandle } from "./MarkdownPanel";
 import { NewArtifactDialog } from "./NewArtifactDialog";
@@ -11,16 +12,28 @@ import { navigate } from "./route";
 import { useToast } from "./toast";
 import { TypeSelect } from "./TypeSelect";
 import { ConfirmDialog, Dialog, MenuButton, MenuItem } from "./ui";
+import { useGraphFilter } from "./useGraphFilter";
 
 const open = (slug: string | null, replace = false) => navigate({ view: "artifacts", id: slug }, { replace });
 
 export function ArtifactsView({ selected }: { selected: string | null }) {
   const { artifacts, bySlug, types, loaded, error } = useData();
+  const { filter, activeCount, toggleType, toggleCategoryTypes, addTag, removeTag, clearFilter } = useGraphFilter();
   const [creating, setCreating] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const [dialogSlug, setDialogSlug] = useState<string | null>(null);
   const incomingSlug = useRef<string | null>(null);
   const panelRef = useRef<MarkdownPanelHandle>(null);
+
+  // Apply type and tag filters to narrow down the visible artifact set.
+  const filteredArtifacts = useMemo(() => {
+    if (filter.types.length === 0 && filter.tags.length === 0) return artifacts;
+    return artifacts.filter((a) => {
+      if (filter.types.length > 0 && !filter.types.includes(a.type)) return false;
+      if (filter.tags.length > 0 && !filter.tags.every((tag) => a.tags.includes(tag))) return false;
+      return true;
+    });
+  }, [artifacts, filter]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -35,15 +48,20 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
 
   // By default the first artifact the server returns is focused. Unknown slugs (deleted, renamed) fall back to it.
   const focus = selected ? bySlug.get(selected) : undefined;
-  const first = artifacts[0];
+  // When a filter is active, only navigate to the first *matching* artifact.
+  const focusMatchesFilter = focus
+    ? (filter.types.length === 0 || filter.types.includes(focus.type)) &&
+      (filter.tags.length === 0 || filter.tags.every((t) => focus.tags.includes(t)))
+    : false;
+  const first = filteredArtifacts[0];
   useEffect(() => {
     // Don't redirect to first if we're waiting for an incoming slug from an edit.
     if (incomingSlug.current) {
       if (bySlug.has(incomingSlug.current)) incomingSlug.current = null;
       return;
     }
-    if (loaded && !focus && first && selected !== first.slug) open(first.slug, true);
-  }, [loaded, focus, first, selected, bySlug]);
+    if (loaded && (!focus || (activeCount > 0 && !focusMatchesFilter)) && first && selected !== first.slug) open(first.slug, true);
+  }, [loaded, focus, focusMatchesFilter, first, selected, bySlug, activeCount]);
 
   return (
     <>
@@ -51,26 +69,49 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
         <h1 className="sr-only">Artifacts</h1>
         {error && <p className="error-text" style={{ padding: 16 }}>Could not load artifacts: {error}</p>}
         <div className="canvas">
-          {focus ? (
+          <div className="canvas-filter-slot">
+            <GraphFilter
+              filter={filter}
+              activeCount={activeCount}
+              onToggleType={toggleType}
+              onToggleCategoryTypes={toggleCategoryTypes}
+              onAddTag={addTag}
+              onRemoveTag={removeTag}
+              onClear={clearFilter}
+            />
+          </div>
+          {focus && focusMatchesFilter ? (
             <Graph focus={focus} onFocus={(slug) => open(slug)} onFocusRequest={() => {
               panelRef.current?.startEditing();
-            }} onDeleteRequest={(slug) => { setDialogSlug(slug); setDialog("delete"); }} onEditRequest={(slug) => { setDialogSlug(slug); setDialog("edit"); }} />
+            }} onDeleteRequest={(slug) => { setDialogSlug(slug); setDialog("delete"); }} onEditRequest={(slug) => { setDialogSlug(slug); setDialog("edit"); }}
+              filterSlugs={activeCount > 0 ? new Set(filteredArtifacts.map((a) => a.slug)) : undefined}
+            />
           ) : (
-            loaded &&
-            !first && (
+            loaded && (
               <div className="empty">
-                <h2>No artifacts yet</h2>
-                <p>
-                  {types.length === 0
-                    ? "Create an artifact type first, then add artifacts of that type."
-                    : "Create the first artifact with “New artifact”."}
-                </p>
+                {filteredArtifacts.length === 0 && artifacts.length > 0 ? (
+                  <>
+                    <h2>No artifacts match the filter</h2>
+                    <p>
+                      <button type="button" className="btn ghost sm" onClick={clearFilter}>Clear filter</button>
+                    </p>
+                  </>
+                ) : filteredArtifacts.length === 0 ? (
+                  <>
+                    <h2>No artifacts yet</h2>
+                    <p>
+                      {types.length === 0
+                        ? "Create an artifact type first, then add artifacts of that type."
+                        : "Create the first artifact with “New artifact”."}
+                    </p>
+                  </>
+                ) : null}
               </div>
             )
           )}
         </div>
       </section>
-      {focus && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} incomingSlug={incomingSlug} onFocusGraph={() => {
+      {focus && focusMatchesFilter && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} incomingSlug={incomingSlug} onFocusGraph={() => {
         document.querySelector<HTMLElement>(".graph")?.focus();
       }} onDeleteRequest={() => { setDialogSlug(focus.slug); setDialog("delete"); }} onEditRequest={() => { setDialogSlug(focus.slug); setDialog("edit"); }} />}
       {creating && <NewArtifactDialog onClose={() => setCreating(false)} />}
