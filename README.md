@@ -79,3 +79,14 @@ Optionally configure a tag in the *Tags* view to give it a color, an icon, and v
 ## Full docs
 
 See [docs/](docs/README.md).
+
+## Real-world example
+
+The graph-specs for `@proophboard/graph-specs` 🙃 can be found in [system-specs/](system-specs/).
+If you want to view them in the Web UI, check out the repo, navigate into the folder, and run `npx @proophboard/graph-specs serve`.
+
+```bash
+git clone https://github.com/proophboard/graph-specs.git
+cd graph-specs/system-specs
+npx @proophboard/graph-specs serve
+```

@@ -1,0 +1,8 @@
+{
+  "name": "Deprecated",
+  "color": "gray-300",
+  "effects": [
+    "outline-only"
+  ],
+  "icon": "Archive"
+}

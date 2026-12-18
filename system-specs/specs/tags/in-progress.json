@@ -1,0 +1,9 @@
+{
+  "name": "InProgress",
+  "color": "amber-300",
+  "icon": "Construction",
+  "effects": [
+    "dashed-edges",
+    "animated-edges"
+  ]
+}

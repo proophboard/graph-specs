@@ -1,0 +1,9 @@
+{
+  "name": "Draft",
+  "effects": [
+    "dim",
+    "dashed-edges"
+  ],
+  "icon": "DraftingCompass",
+  "color": "gray-500"
+}
