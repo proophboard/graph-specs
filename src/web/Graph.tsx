@@ -162,8 +162,9 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         } else if (onFocusRequest) {
           onFocusRequest();
         }
-      } else if ((e.ctrlKey || e.metaKey) && e.key === "n") {
-        // Ctrl+N is handled globally in ArtifactsView
+      } else if (e.altKey && e.key === "n" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        // Alt+N opens new artifact dialog, handled in ArtifactsView.
+        e.preventDefault();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -248,9 +249,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
           }
         }
 
-        // Only draw brackets when there's more than one category, or the single category doesn't cover all nodes.
-        const categorisedCount = groups.reduce((s, g) => s + g.nodes.length, 0);
-        if (groups.length <= 1 && categorisedCount === nodeEls.length) continue;
+        // Only draw brackets when there are categorised nodes.
         if (groups.length === 0) continue;
 
         for (const group of groups) {

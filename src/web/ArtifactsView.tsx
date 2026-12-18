@@ -24,11 +24,7 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "n" && !e.shiftKey && !e.altKey) {
-        const active = document.activeElement as HTMLElement | null;
-        // Don't steal from Monaco editor or any input/textarea
-        if (active?.closest?.(".md-editor, dialog")) return;
-        if (active?.tagName === "INPUT" || active?.tagName === "TEXTAREA") return;
+      if (e.altKey && e.key === "n" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
         setCreating(true);
       }
