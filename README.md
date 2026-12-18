@@ -15,7 +15,7 @@ npx @proophboard/graph-specs init
 npx @proophboard/graph-specs serve
 ```
 
-`init` creates a `pb.graph-specs.json` config file and an empty `specs/` directory:
+`init` creates a `pb.graph-specs.json` config file and a `specs/` directory with a preset of *types* and *tags*:
 
 ```
 pb.graph-specs.json
@@ -23,7 +23,14 @@ specs/
   artifacts/
   stories/
   types/
+  tags/
 ```
+
+If you want to start blank, you can omit the preset with:
+
+`npx @proophboard/graph-specs init --no-preset`
+
+You can, of course, also change the preset to your liking in the web UI.
 
 `serve` reads that config and starts a local server. Open the URL it prints (default: `http://localhost:4321`) to use the web UI.
 

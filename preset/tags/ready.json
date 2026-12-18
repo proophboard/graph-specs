@@ -1,0 +1,8 @@
+{
+  "name": "Ready",
+  "color": "green-500",
+  "icon": "Check",
+  "effects": [
+    "pulse"
+  ]
+}

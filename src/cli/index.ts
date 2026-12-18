@@ -25,7 +25,7 @@ const HELP = `graph-specs - organize markdown specs as a graph
 
 Usage:
   graph-specs [serve] [--port <n>]   Serve the specs configured in ${CONFIG_FILE} (default command)
-  graph-specs init                   Create ${CONFIG_FILE} and the specs directory
+  graph-specs init [--no-preset]     Create ${CONFIG_FILE} and the specs directory (--no-preset skips copying preset types/tags)
   graph-specs add-artifact-type --name <name> --color <palette-color> --icon <LucideIconName>
                                      Add an artifact type (writes specs/types/<kebab-name>.json)
   graph-specs update-artifact-type --name <name> [--color <palette-color>] [--icon <LucideIconName>]
@@ -63,9 +63,10 @@ async function confirm(question: string): Promise<boolean> {
   }
 }
 
-async function init(cwd: string): Promise<void> {
-  const root = await initSpecs(cwd);
-  console.log(`Created ${CONFIG_FILE} and ${root} (artifacts/, stories/, types/)`);
+async function init(cwd: string, preset = true): Promise<void> {
+  const root = await initSpecs(cwd, { preset });
+  const presetNote = preset ? " (with preset types and tags)" : "";
+  console.log(`Created ${CONFIG_FILE} and ${root} (artifacts/, stories/, types/, tags/)${presetNote}`);
 }
 
 async function serve(cwd: string, port: number): Promise<number> {
@@ -117,6 +118,7 @@ async function main(argv: string[]): Promise<number> {
       all: { type: "boolean" },
       "dry-run": { type: "boolean" },
       "new-name": { type: "string" },
+      "no-preset": { type: "boolean" },
     },
   });
   const [command = "serve", ...args] = positionals;
@@ -126,7 +128,7 @@ async function main(argv: string[]): Promise<number> {
     case "serve":
       return serve(cwd, Number(values.port));
     case "init":
-      await init(cwd);
+      await init(cwd, !values["no-preset"]);
       return 0;
     case "add-artifact-type": {
       const config = await loadConfig(cwd);

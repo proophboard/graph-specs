@@ -1,0 +1,9 @@
+{
+  "name": "HotSpot",
+  "color": "red-500",
+  "icon": "AlertTriangle",
+  "effects": [
+    "override-color",
+    "pulse"
+  ]
+}

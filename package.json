@@ -1,6 +1,6 @@
 {
   "name": "@proophboard/graph-specs",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Organize markdown specs as a graph",
   "license": "MIT",
   "publishConfig": {
@@ -11,7 +11,8 @@
     "graph-specs": "dist/cli/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "preset"
   ],
   "engines": {
     "node": ">=20"

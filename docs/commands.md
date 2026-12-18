@@ -4,6 +4,42 @@ Commands are implemented once in `src/core/` and exposed by both the CLI and the
 (see [ADR 1](adrs/0001-spec-handling-in-service-layer.md)). Expected failures are thrown as `CommandError`
 with a `code`: `validation` (HTTP 400), `conflict` (409) or `not-found` (404). The CLI exits with 1 for all of them.
 
+## Init
+
+Core: `initSpecs(dir, options?)` in `src/core/init.ts`.
+
+Creates `pb.graph-specs.json` in `dir` and the specs directory tree:
+
+```
+specs/
+  artifacts/
+  stories/
+  types/
+  tags/
+```
+
+Fails with an error if `pb.graph-specs.json` already exists.
+
+### Preset
+
+By default `init` copies all `*.json` files from the package's `preset/types/` and `preset/tags/` directories into the
+newly created `specs/types/` and `specs/tags/`. This is how you ship a curated set of artifact types and tag configs to
+all users who run `graph-specs init` in a new project.
+
+To populate the preset, place your JSON files in `preset/types/` and `preset/tags/` at the repository root. The files
+must be valid `ArtifactType` and `TagConfig` objects respectively (see `src/shared/types.ts`). Placeholder `.gitkeep`
+files are ignored; only `*.json` files are copied.
+
+Pass `--no-preset` to skip the copy and start with empty types and tags directories.
+
+### CLI
+
+```sh
+npx @proophboard/graph-specs init             # with preset
+npx @proophboard/graph-specs init --no-preset # skip preset
+```
+
+
 ## Add Artifact Type
 
 Core: `addArtifactType(specsRoot, input)` in `src/core/add-artifact-type.ts`.
