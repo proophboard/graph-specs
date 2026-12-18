@@ -3,10 +3,76 @@ import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Pencil, Save } from "lucide-react";
 import { api, errorMessage } from "./api";
-import { TagChip } from "./icons";
+import { TagBadge } from "./icons";
 import { useToast } from "./toast";
 import { navigate } from "./route";
 import type { TagConfigEntry } from "./data";
+import type { Root, Text } from "mdast";
+import type { Element as HastElement } from "hast";
+
+// ── Remark plugin: replace #Hashtag tokens in text nodes with custom inline nodes ──────────────
+
+const HASHTAG_RE = /(?<![A-Za-z0-9_])#([A-Za-z_][A-Za-z0-9_]*)/g;
+
+/** Custom mdast node representing a parsed #hashtag. */
+interface HashtagNode {
+  type: "hashtag";
+  name: string;
+}
+
+/**
+ * Remark plugin that walks every `text` node (skipping code) and splits `#Word`
+ * occurrences into `hashtag` mdast nodes. A remarkRehype handler then converts
+ * them to hast `<hashtag>` elements, which react-markdown maps to `TagBadge`.
+ */
+function remarkHashtags() {
+  return (tree: Root) => {
+    visitParents(tree as unknown as { children?: unknown[] });
+  };
+}
+
+function visitParents(node: { children?: unknown[] }) {
+  if (!node.children) return;
+  const next: unknown[] = [];
+  for (const child of node.children) {
+    const c = child as { type: string; children?: unknown[]; value?: string };
+    if (c.type === "text" && typeof c.value === "string") {
+      next.push(...splitHashtags(c.value));
+    } else {
+      if (c.type !== "code" && c.type !== "inlineCode") {
+        visitParents(c as { children?: unknown[] });
+      }
+      next.push(c);
+    }
+  }
+  node.children = next;
+}
+
+function splitHashtags(text: string): (Text | HashtagNode)[] {
+  const result: (Text | HashtagNode)[] = [];
+  HASHTAG_RE.lastIndex = 0;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = HASHTAG_RE.exec(text)) !== null) {
+    if (m.index > last) result.push({ type: "text", value: text.slice(last, m.index) } as Text);
+    result.push({ type: "hashtag", name: m[1] as string } as unknown as HashtagNode);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) result.push({ type: "text", value: text.slice(last) } as Text);
+  return result.length ? result : [{ type: "text", value: text } as Text];
+}
+
+/**
+ * remark-rehype handler for the custom `hashtag` mdast node type.
+ * Emits a hast element with tagName "hashtag" and the name as a property,
+ * which react-markdown then maps to the `TagBadge` component via the components prop.
+ */
+const hashtagHandler = (_state: unknown, node: HashtagNode): HastElement => ({
+  type: "element",
+  tagName: "hashtag",
+  properties: { name: node.name },
+  children: [],
+});
 
 const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
 
@@ -54,8 +120,6 @@ interface Props {
   slug: string;
   /** Markdown body as stored on disk. */
   content: string;
-  /** Tags extracted from the artifact's markdown body. */
-  tags: string[];
   /** Looks up a tag config by name (case-insensitive). */
   tagConfigFor: (name: string) => TagConfigEntry | undefined;
   /** Called after content was saved. */
@@ -71,7 +135,7 @@ interface Props {
  * right away and returns to the view. Mount one per artifact (key by slug): leaving flushes unsaved changes.
  */
 export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function MarkdownPanel(
-  { slug, content, tags, tagConfigFor, onSaved, onOpenArtifact, isKnown }: Props,
+  { slug, content, tagConfigFor, onSaved, onOpenArtifact, isKnown }: Props,
   ref: React.ForwardedRef<MarkdownPanelHandle>,
 ) {
   const toast = useToast();
@@ -160,6 +224,23 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
   const components = useMemo<Components>(
     () => ({
       ...lineAwareComponents(),
+      // react-markdown maps hast tagName → component; "hashtag" is our custom hast element
+      // produced by hashtagHandler. `node` here is the hast Element with properties.name.
+      hashtag: ({ node }: ExtraProps) => {
+        const name = String((node as HastElement | undefined)?.properties?.name ?? "");
+        const cfg = tagConfigFor(name);
+        return (
+          <TagBadge
+            name={name}
+            color={cfg?.color}
+            icon={cfg?.icon}
+            onClick={() => {
+              navigate({ view: "artifacts", id: null });
+              window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${name}` }));
+            }}
+          />
+        );
+      },
       a: ({ node: _node, href, children, ...rest }) => {
         const slugOfLink = href ? ARTIFACT_HREF.exec(href)?.[1] : undefined;
         if (!slugOfLink) {
@@ -185,7 +266,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
         );
       },
     }),
-    [isKnown, onOpenArtifact],
+    [isKnown, onOpenArtifact, tagConfigFor],
   );
 
   const onDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
@@ -211,26 +292,6 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
           </button>
         )}
       </div>
-      {tags.length > 0 && (
-        <div className="md-tags" aria-label="Tags">
-          {tags.map((tag) => {
-            const cfg = tagConfigFor(tag);
-            return (
-              <TagChip
-                key={tag}
-                name={tag}
-                color={cfg?.color}
-                onClick={() => {
-                  navigate({ view: "artifacts", id: null });
-                  // Set search to #tag by dispatching a custom event the search box can listen to.
-                  window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${tag}` }));
-                }}
-              />
-            );
-          })}
-        </div>
-      )}
-
       {editing ? (
         <>
           {diskChanged && (
@@ -270,7 +331,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
           {content.trim() === "" ? (
             <p className="md-placeholder">No content yet. Double-click to write.</p>
           ) : (
-            <Markdown remarkPlugins={[remarkGfm]} components={components}>
+            <Markdown remarkPlugins={[remarkGfm, remarkHashtags]} remarkRehypeOptions={{ handlers: { hashtag: hashtagHandler } as never }} components={components}>
               {content}
             </Markdown>
           )}

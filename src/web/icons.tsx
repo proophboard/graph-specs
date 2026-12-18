@@ -69,6 +69,35 @@ export const TagIcons = memo(function TagIcons({
   );
 });
 
+/**
+ * An inline `#Tag` badge for rendered markdown. Shows an optional icon and the tag name,
+ * styled like a TypeChip but on the tag's color. Falls back to the neutral chip style
+ * when no color is configured.
+ */
+export const TagBadge = memo(function TagBadge({
+  name,
+  color,
+  icon,
+  onClick,
+}: {
+  name: string;
+  color?: string;
+  icon?: string;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tag-badge${color ? " tag-badge--colored" : ""}`}
+      style={color ? colorVars(color) : undefined}
+      onClick={onClick}
+    >
+      {icon && <LucideByName name={icon} size={12} />}
+      #{name}
+    </button>
+  );
+});
+
 /** A clickable `#Tag` pill. Optionally styled in the tag's configured color. */
 export const TagChip = memo(function TagChip({
   name,

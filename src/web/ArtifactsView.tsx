@@ -152,6 +152,9 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
       const active = document.activeElement as HTMLElement | null;
       // Don't intercept keys when the graph has focus — the graph handles its own shortcuts.
       if (active?.closest?.(".graph")) return;
+
+      const tag = (active as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "Escape") {
         if (active?.closest?.("dialog")) return;
         if (active?.closest?.(".md-editor")) return; // Monaco handles its own Esc
@@ -219,7 +222,6 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
             key={slug}
             slug={slug}
             content={detail.content}
-            tags={bySlug.get(slug)?.tags ?? []}
             tagConfigFor={tagConfigFor}
             isKnown={isKnown}
             onOpenArtifact={(s) => open(s)}

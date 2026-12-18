@@ -536,10 +536,37 @@ dialog p { margin: 0; line-height: 1.5; }
   border-color: color-mix(in srgb, var(--c) 65%, transparent);
 }
 
-/* ── Markdown panel tag row ─────────────────────────────────── */
-.md-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px 16px 2px;
+/* ── Inline tag badge (rendered inside markdown via remark plugin) ── */
+.tag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px 1px 5px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 0.78em;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  line-height: 1.6;
+  vertical-align: middle;
+  transition: background 0.15s, border-color 0.15s;
+  font-family: inherit;
+}
+
+.tag-badge:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+
+.tag-badge--colored {
+  color: hsl(var(--c-fg, var(--text-2)));
+  background: hsl(var(--c) / var(--tint));
+  border-color: hsl(var(--c) / var(--tint-border));
+}
+
+.tag-badge--colored:hover {
+  background: hsl(var(--c) / calc(var(--tint) + 0.06));
+  border-color: hsl(var(--c) / calc(var(--tint-border) + 0.1));
 }
