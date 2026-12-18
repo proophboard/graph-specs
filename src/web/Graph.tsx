@@ -28,9 +28,9 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   /** Called when the user wants to move focus to the sidebar editor (Ctrl+D). */
   onFocusRequest?: () => void;
   /** Called when the user wants to delete the focused artifact (Delete key). */
-  onDeleteRequest?: () => void;
+  onDeleteRequest?: (slug: string) => void;
   /** Called when the user wants to open the EditArtifactDialog (Ctrl+E). */
-  onEditRequest?: () => void;
+  onEditRequest?: (slug: string) => void;
 }) {
   const { bySlug, typeFor } = useData();
   const model = buildGraph(focus, bySlug);
@@ -39,6 +39,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   const graphRef = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<EdgeShape[]>([]);
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
 
   // Flat ordered list: all incoming nodes, then the focus, then outgoing. Used for arrow nav.
   const navList = useMemo(() => [
@@ -49,6 +50,9 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
 
   // Reset cursor when the focus artifact changes.
   useEffect(() => setCursor(null), [focus.slug]);
+
+  // Reset selection when the focus artifact changes.
+  useEffect(() => setSelectedSlug(null), [focus.slug]);
 
   useEffect(() => {
     const el = graphRef.current;
@@ -70,12 +74,25 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
             const fi = list.findIndex((n) => n.col === "focus");
             if (e.key === "ArrowLeft") {
               const inIdx = list.findIndex((n) => n.col === "in");
-              return inIdx >= 0 ? { col: "in", row: 0 } : { col: "focus", row: fi >= 0 ? fi : 0 };
+              if (inIdx >= 0) {
+                setSelectedSlug(list[inIdx].slug);
+                return { col: "in", row: 0 };
+              } else {
+                setSelectedSlug(focus.slug);
+                return { col: "focus", row: fi >= 0 ? fi : 0 };
+              }
             } else if (e.key === "ArrowRight") {
               const outIdx = list.findIndex((n) => n.col === "out");
-              return outIdx >= 0 ? { col: "out", row: 0 } : { col: "focus", row: fi >= 0 ? fi : 0 };
+              if (outIdx >= 0) {
+                setSelectedSlug(list[outIdx].slug);
+                return { col: "out", row: 0 };
+              } else {
+                setSelectedSlug(focus.slug);
+                return { col: "focus", row: fi >= 0 ? fi : 0 };
+              }
             } else {
               // ArrowUp/ArrowDown: stay at focus for now
+              setSelectedSlug(focus.slug);
               return { col: "focus", row: fi >= 0 ? fi : 0 };
             }
           }
@@ -85,16 +102,22 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
             const colIdx = colOrder.indexOf(prev.col);
             const nextCol = colOrder[e.key === "ArrowLeft" ? Math.max(0, colIdx - 1) : Math.min(2, colIdx + 1)]!;
             const firstInCol = list.findIndex((n) => n.col === nextCol);
-            return firstInCol >= 0 ? { col: nextCol, row: 0 } : prev;
+            if (firstInCol >= 0) {
+              setSelectedSlug(list[firstInCol].slug);
+              return { col: nextCol, row: 0 };
+            }
+            return prev;
           }
           // ArrowUp/Down: move within flat list staying in same column if possible
           const colItems = list.filter((n) => n.col === prev.col);
           const colRow = colItems.findIndex((n) => n.slug === (prev.col === "focus" ? focus.slug : colItems[prev.row]?.slug));
           if (e.key === "ArrowUp") {
             const nextRow = Math.max(0, (colRow < 0 ? 0 : colRow) - 1);
+            setSelectedSlug(colItems[nextRow]?.slug ?? (prev.col === "focus" ? focus.slug : ""));
             return { col: prev.col, row: nextRow };
           } else {
             const nextRow = Math.min(colItems.length - 1, (colRow < 0 ? 0 : colRow) + 1);
+            setSelectedSlug(colItems[nextRow]?.slug ?? (prev.col === "focus" ? focus.slug : ""));
             return { col: prev.col, row: nextRow };
           }
         });
@@ -106,24 +129,32 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         if (item && item.col !== "focus") onFocus(item.slug);
         else if (item && item.col === "focus" && onFocusRequest) onFocusRequest();
       } else if ((e.ctrlKey || e.metaKey) && e.key === "e") {
-        // Ctrl+E opens edit dialog for focused artifact
         e.preventDefault();
-        if (onEditRequest) onEditRequest();
-        else if (onFocusRequest) onFocusRequest();
+        const target = selectedSlug ?? focus.slug;
+        if (onEditRequest) {
+          onEditRequest(target);
+        } else if (target === focus.slug && onFocusRequest) {
+          // No edit dialog available, fall back to opening the sidebar.
+          onFocusRequest();
+        }
       } else if (e.key === "Delete" || e.key === "Backspace") {
-        // Delete or Backspace deletes focused artifact
         e.preventDefault();
-        onDeleteRequest?.();
+        onDeleteRequest?.(selectedSlug ?? focus.slug);
       } else if ((e.ctrlKey || e.metaKey) && e.key === "d") {
         e.preventDefault();
-        if (onFocusRequest) onFocusRequest();
+        if (selectedSlug && selectedSlug !== focus.slug) {
+          // Navigate to the selected neighbor so the sidebar opens for it.
+          onFocus(selectedSlug);
+        } else if (onFocusRequest) {
+          onFocusRequest();
+        }
       } else if ((e.ctrlKey || e.metaKey) && e.key === "n") {
         // Ctrl+N is handled globally in ArtifactsView
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navList, cursor, focus.slug, onFocus, onFocusRequest]);
+  }, [navList, cursor, focus.slug, onFocus, onFocusRequest, onEditRequest, onDeleteRequest]);
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -219,7 +250,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         {model.incoming.length === 0 && <span className="none">No incoming relationships</span>}
         {model.incoming.map((n, i) => (
           <NeighborNode key={n.slug} side="incoming" neighbor={n} onFocus={onFocus}
-            highlighted={cursor?.col === "in" && cursor.row === i} />
+            selected={selectedSlug === n.slug} />
         ))}
       </div>
 
@@ -228,7 +259,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         data-node="focus"
         data-color={focusType?.color ?? ""}
         aria-current="true"
-        data-graph-cursor={cursor?.col === "focus" ? "true" : undefined}
+        data-graph-cursor={!selectedSlug || selectedSlug === focus.slug ? "true" : undefined}
         style={colorVars(focusType?.color ?? "")}
       >
         <TypeBadge color={focusType?.color ?? ""} icon={focusType?.icon ?? "File"} size={44} />
@@ -242,7 +273,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         {model.outgoing.length === 0 && <span className="none">No outgoing relationships</span>}
         {model.outgoing.map((n, i) => (
           <NeighborNode key={n.slug} side="outgoing" neighbor={n} onFocus={onFocus}
-            highlighted={cursor?.col === "out" && cursor.row === i} />
+            selected={selectedSlug === n.slug} />
         ))}
       </div>
     </div>
@@ -253,12 +284,12 @@ function NeighborNode({
   side,
   neighbor,
   onFocus,
-  highlighted = false,
+  selected = false,
 }: {
   side: "incoming" | "outgoing";
   neighbor: Neighbor;
   onFocus: (slug: string) => void;
-  highlighted?: boolean;
+  selected?: boolean;
 }) {
   const { typeFor } = useData();
   const attrs = {
@@ -283,7 +314,7 @@ function NeighborNode({
       className="node"
       {...attrs}
       data-color={type?.color ?? ""}
-      data-graph-cursor={highlighted ? "true" : undefined}
+      data-graph-cursor={selected ? "true" : undefined}
       style={colorVars(type?.color ?? "")}
       onClick={() => onFocus(neighbor.slug)}
     >

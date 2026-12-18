@@ -268,8 +268,6 @@ button.node:hover { transform: translateY(-2px); border-color: hsl(var(--c) / 0.
 .node .text > .chip { margin-top: 3px; }
 .node.focus {
   max-width: 300px; padding: 20px; border-width: 2px; border-color: hsl(var(--c)); position: relative; z-index: 1;
-  background: linear-gradient(160deg, hsl(var(--c) / 0.14) 0%, transparent 55%), hsl(var(--card));
-  box-shadow: 0 0 0 5px hsl(var(--c) / 0.14), 0 0 32px -4px hsl(var(--c) / var(--glow)), var(--shadow-lift);
 }
 .node.focus .n { font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
 .node.missing { border-style: dashed; color: hsl(var(--muted-foreground)); background: hsl(var(--card) / 0.6); box-shadow: none; }
