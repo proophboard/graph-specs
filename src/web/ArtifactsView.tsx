@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, MoreVertical, Pencil, Trash2, X } from "lucide-react";
+import { Check, Loader, MoreVertical, Pencil, Trash2, X } from "lucide-react";
 import type { DeleteArtifactResult } from "../shared/types";
 import { api, errorMessage, type ArtifactDetail } from "./api";
 import { useData } from "./data";
@@ -17,6 +17,7 @@ const open = (slug: string | null, replace = false) => navigate({ view: "artifac
 export function ArtifactsView({ selected }: { selected: string | null }) {
   const { artifacts, bySlug, types, loaded, error } = useData();
   const [creating, setCreating] = useState(false);
+  const incomingSlug = useRef<string | null>(null);
   const panelRef = useRef<MarkdownPanelHandle>(null);
 
   useEffect(() => {
@@ -38,8 +39,13 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
   const focus = selected ? bySlug.get(selected) : undefined;
   const first = artifacts[0];
   useEffect(() => {
+    // Don't redirect to first if we're waiting for an incoming slug from an edit.
+    if (incomingSlug.current) {
+      if (bySlug.has(incomingSlug.current)) incomingSlug.current = null;
+      return;
+    }
     if (loaded && !focus && first && selected !== first.slug) open(first.slug, true);
-  }, [loaded, focus, first, selected]);
+  }, [loaded, focus, first, selected, bySlug]);
 
   return (
     <>
@@ -66,7 +72,7 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
           )}
         </div>
       </section>
-      {focus && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} onFocusGraph={() => {
+      {focus && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} incomingSlug={incomingSlug} onFocusGraph={() => {
         document.querySelector<HTMLElement>(".graph")?.focus();
       }} />}
       {creating && <NewArtifactDialog onClose={() => setCreating(false)} />}
@@ -126,9 +132,10 @@ function useSidebarResize() {
   return { width, resizing, onMouseDown };
 }
 
-function ArtifactSidebar({ slug, panelRef, onFocusGraph }: {
+function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph }: {
   slug: string;
   panelRef: React.RefObject<MarkdownPanelHandle | null>;
+  incomingSlug: React.MutableRefObject<string | null>;
   onFocusGraph?: () => void;
 }) {
   const { version, bySlug, typeFor, refresh } = useData();
@@ -206,13 +213,13 @@ function ArtifactSidebar({ slug, panelRef, onFocusGraph }: {
           />
         )}
       </div>
-      {dialog === "edit" && summary && type && <EditArtifactDialog slug={slug} name={summary.name} type={summary.type} onClose={() => setDialog(null)} />}
+      {dialog === "edit" && summary && type && <EditArtifactDialog slug={slug} name={summary.name} type={summary.type} incomingSlug={incomingSlug} onClose={() => setDialog(null)} />}
       {dialog === "delete" && summary && <DeleteArtifactDialog slug={slug} name={summary.name} onClose={() => setDialog(null)} />}
     </aside>
   );
 }
 
-function EditArtifactDialog({ slug, name: currentName, type: currentType, onClose }: { slug: string; name: string; type: string; onClose: () => void }) {
+function EditArtifactDialog({ slug, name: currentName, type: currentType, incomingSlug, onClose }: { slug: string; name: string; type: string; incomingSlug: React.MutableRefObject<string | null>; onClose: () => void }) {
   const { refresh, types } = useData();
   const toast = useToast();
   const [name, setName] = useState(currentName);
@@ -220,26 +227,26 @@ function EditArtifactDialog({ slug, name: currentName, type: currentType, onClos
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const typeFor = (typeName: string) => types.find((t) => t.name === typeName);
-
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const promises: Array<Promise<unknown>> = [];
-      if (name !== currentName) {
-        promises.push(api.renameArtifact({ slug, name }));
-      }
-      if (type !== currentType) {
-        promises.push(api.changeArtifactType({ slug, type }));
-      }
+      const promises: Array<Promise<{ newSlug: string }>> = [];
+      if (name !== currentName) promises.push(api.renameArtifact({ slug, name }));
+      if (type !== currentType) promises.push(api.changeArtifactType({ slug, type }));
+
+      let newSlug = slug;
       if (promises.length > 0) {
-        await Promise.all(promises);
+        const results = await Promise.all(promises);
+        newSlug = results[results.length - 1]!.newSlug;
       }
-      await refresh();
-      const newSlug = `${type.toLowerCase().replace(/\s+/g, '-')}-${name.toLowerCase().replace(/\s+/g, '-')}`;
+
+      // Set the ref before navigating so the fallback suppression is in place
+      // before the hashchange re-render fires.
+      incomingSlug.current = newSlug;
       open(newSlug, true);
+      await refresh();
       toast.success(`Updated.`);
       onClose();
     } catch (err) {
@@ -266,7 +273,7 @@ function EditArtifactDialog({ slug, name: currentName, type: currentType, onClos
             <X size={18} aria-hidden /> Cancel
           </button>
           <button type="submit" className="btn primary" disabled={busy || name.trim() === "" || type === currentType && name === currentName}>
-            <Check size={18} aria-hidden /> Save
+            {busy ? <Loader className="animate-spin" size={18} aria-hidden /> : <Check size={18} aria-hidden />} {busy ? "Saving…" : "Save"}
           </button>
         </div>
       </form>

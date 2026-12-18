@@ -15,7 +15,8 @@ interface Data {
   error: string | null;
   /** Increments after every successful reload, so detail views know to refetch. */
   version: number;
-  refresh: () => Promise<void>;
+  /** Reloads types and artifacts; resolves with the fresh artifact list. */
+  refresh: () => Promise<ArtifactSummary[]>;
 }
 
 const Ctx = createContext<Data | null>(null);
@@ -29,20 +30,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
   const latest = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<ArtifactSummary[]> => {
     const ticket = ++latest.current;
     try {
       const [t, a] = await Promise.all([api.listTypes(), api.listAllArtifacts()]);
-      if (ticket !== latest.current) return; // a newer reload is on its way
+      if (ticket !== latest.current) return [];
       setTypes(t.items);
       setArtifacts(a);
       setError(null);
       setLoaded(true);
       setVersion((v) => v + 1);
+      return a;
     } catch (err) {
-      if (ticket !== latest.current) return;
+      if (ticket !== latest.current) return [];
       setError(errorMessage(err));
       setLoaded(true);
+      return [];
     }
   }, []);
 
