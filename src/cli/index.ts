@@ -72,12 +72,13 @@ READING
 
 WRITING
 
-  graph-specs add-artifact-type --name <name> --color <palette-color> --icon <LucideIconName>
+  graph-specs add-artifact-type --name <name> --color <palette-color> --icon <LucideIconName> [--category <category>]
       Create a new artifact type. color must be a palette token: a hue name
       combined with a shade, e.g. "blue-500". Valid hues: red, orange, amber,
       green, teal, cyan, blue, violet, pink, gray. Valid shades: 100–900 in
       steps of 100 (100 = lightest, 900 = darkest). icon must be a valid Lucide
-      icon name (PascalCase, e.g. "ShoppingCart").
+      icon name (PascalCase, e.g. "ShoppingCart"). --category is an optional
+      free-form label used to group types in the UI (e.g. "Architecture").
 
   graph-specs update-artifact-type --name <name> [--color <palette-color>] [--icon <LucideIconName>]
       Change the color and/or icon of an existing type. --name is the current
@@ -199,6 +200,7 @@ async function main(argv: string[]): Promise<number> {
       name: { type: "string" },
       color: { type: "string" },
       icon: { type: "string" },
+      category: { type: "string" },
       type: { type: "string" },
       content: { type: "string" },
       q: { type: "string" },
@@ -229,8 +231,8 @@ async function main(argv: string[]): Promise<number> {
     case "add-artifact-type": {
       const config = await loadConfig(cwd);
       if (!config) throw new Error(`No ${CONFIG_FILE} found in ${cwd}. Run \`graph-specs init\` first.`);
-      const { name, color, icon } = values;
-      const type = await addArtifactType(resolveSpecsRoot(cwd, config), { name, color, icon });
+      const { name, color, icon, category } = values;
+      const type = await addArtifactType(resolveSpecsRoot(cwd, config), { name, color, icon, category });
       console.log(`Added artifact type "${type.name}" (types/${type.file})`);
       return 0;
     }
