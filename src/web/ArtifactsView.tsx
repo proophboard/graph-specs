@@ -140,7 +140,7 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
   onDeleteRequest?: () => void;
   onEditRequest?: () => void;
 }) {
-  const { version, bySlug, typeFor, refresh } = useData();
+  const { version, bySlug, typeFor, tagConfigFor, refresh } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -219,6 +219,8 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
             key={slug}
             slug={slug}
             content={detail.content}
+            tags={bySlug.get(slug)?.tags ?? []}
+            tagConfigFor={tagConfigFor}
             isKnown={isKnown}
             onOpenArtifact={(s) => open(s)}
             onSaved={() => void refresh()}

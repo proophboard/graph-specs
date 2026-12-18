@@ -8,6 +8,8 @@ import type {
   DeleteArtifactTypeResult,
   MoveArtifactResult,
   RenameArtifactTypeResult,
+  TagConfig,
+  TagConfigList,
 } from "../shared/types";
 
 /** The web app only talks to the server API (ADR 0001). */
@@ -75,6 +77,14 @@ export const api = {
     command<MoveArtifactResult>("change-artifact-type", input),
   deleteArtifact: (input: { slug: string; dryRun?: boolean }) =>
     command<DeleteArtifactResult>("delete-artifact", input),
+
+  listTags: () => request<TagConfigList>("/api/tags"),
+  addTag: (input: Omit<TagConfig, "name"> & { name: string }) =>
+    command<TagConfig & { file: string }>("add-tag", input),
+  updateTag: (input: { name: string } & Partial<Omit<TagConfig, "name">>) =>
+    command<TagConfig & { file: string }>("update-tag", input),
+  deleteTag: (input: { name: string; dryRun?: boolean }) =>
+    command<{ name: string; file: string; deleted: boolean; dryRun: boolean }>("delete-tag", input),
 };
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));

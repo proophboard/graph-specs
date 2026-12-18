@@ -6,6 +6,7 @@ import { useData } from "./data";
 import { navigate, useRoute } from "./route";
 import { useTheme, type ThemeChoice } from "./theme";
 import { NewTypeDialog } from "./TypesView";
+import { NewTagDialog } from "./TagsView";
 import { MenuButton, MenuItem } from "./ui";
 
 const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
@@ -16,7 +17,7 @@ const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
 
 /** Search and create actions of the current view. Everything view specific lives here, so views have no header. */
 function ViewActions({ onCreate, searchRef }: {
-  onCreate: (what: "artifact" | "type") => void;
+  onCreate: (what: "artifact" | "type" | "tag") => void;
   searchRef: React.RefObject<ArtifactSearchHandle | null>;
 }) {
   const route = useRoute();
@@ -27,6 +28,16 @@ function ViewActions({ onCreate, searchRef }: {
         <span className="spacer" />
         <button type="button" className="btn primary" onClick={() => onCreate("type")}>
           <Plus size={18} aria-hidden /> New type
+        </button>
+      </>
+    );
+  }
+  if (route.view === "tags") {
+    return (
+      <>
+        <span className="spacer" />
+        <button type="button" className="btn primary" onClick={() => onCreate("tag")}>
+          <Plus size={18} aria-hidden /> New tag
         </button>
       </>
     );
@@ -50,7 +61,7 @@ function ViewActions({ onCreate, searchRef }: {
 
 export function Topbar() {
   const { choice, setChoice } = useTheme();
-  const [creating, setCreating] = useState<"artifact" | "type" | null>(null);
+  const [creating, setCreating] = useState<"artifact" | "type" | "tag" | null>(null);
   const searchRef = useRef<ArtifactSearchHandle>(null);
 
   useEffect(() => {
@@ -99,6 +110,7 @@ export function Topbar() {
       </nav>
       {creating === "artifact" && <NewArtifactDialog onClose={() => setCreating(null)} />}
       {creating === "type" && <NewTypeDialog onClose={() => setCreating(null)} />}
+      {creating === "tag" && <NewTagDialog onClose={() => setCreating(null)} />}
     </header>
   );
 }

@@ -122,6 +122,25 @@ export function extractArtifactLinks(markdown: string): ParsedLink[] {
 
 export { escapeLinkText } from "../shared/artifact-link.js";
 
+// #Word — the # must NOT be preceded by a word character (avoids matching inside tokens like "foo#bar").
+// The tag body is one or more word characters starting with a letter or underscore (excludes pure-digit tags).
+const HASHTAG = /(?<![A-Za-z0-9_])#([A-Za-z_][A-Za-z0-9_]*)/g;
+
+/**
+ * Extracts hashtag names from markdown outside fenced code blocks and inline code.
+ * Returns deduplicated tag names (without the `#`), preserving the first-seen casing.
+ * `#HotSpot` and `#hotspot` are treated as the same tag; the first occurrence's casing wins.
+ */
+export function extractTags(markdown: string): string[] {
+  const seen = new Map<string, string>(); // lowercase key → original-cased value
+  for (const m of maskCode(markdown).matchAll(HASHTAG)) {
+    const name = m[1] as string;
+    const key = name.toLowerCase();
+    if (!seen.has(key)) seen.set(key, name);
+  }
+  return [...seen.values()];
+}
+
 export interface LinkRewrite {
   text: string;
   slug: string;

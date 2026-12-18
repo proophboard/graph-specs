@@ -1,8 +1,8 @@
 import { useMemo, useSyncExternalStore } from "react";
 
-export type View = "types" | "artifacts";
+export type View = "types" | "artifacts" | "tags";
 
-/** `#/artifacts/<slug>` or `#/types/<kebab-name>`; `id` is null for the bare view. */
+/** `#/artifacts/<slug>`, `#/types/<kebab-name>`, or `#/tags/<kebab-name>`; `id` is null for the bare view. */
 export interface Route {
   view: View;
   id: string | null;
@@ -17,7 +17,8 @@ export function parseHash(hash: string): Route {
       return null;
     }
   })();
-  return { view: view === "types" ? "types" : "artifacts", id: decoded };
+  const v: View = view === "types" ? "types" : view === "tags" ? "tags" : "artifacts";
+  return { view: v, id: decoded };
 }
 
 export function toHash(route: Route): string {

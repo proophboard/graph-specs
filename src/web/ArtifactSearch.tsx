@@ -1,4 +1,4 @@
-import { forwardRef, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useData } from "./data";
 import { TypeBadge, TypeChip } from "./icons";
@@ -23,6 +23,22 @@ export const ArtifactSearch = forwardRef<ArtifactSearchHandle, { onPick: (slug: 
       input.current?.select();
     },
   }));
+
+  // Allow other components (e.g. tag chip clicks) to set the search query programmatically.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const q = (e as CustomEvent<string>).detail;
+      setQuery(q);
+      setActive(0);
+      setOpen(true);
+      setTimeout(() => {
+        input.current?.focus();
+        input.current?.select();
+      }, 0);
+    };
+    window.addEventListener("graph-specs:search", handler);
+    return () => window.removeEventListener("graph-specs:search", handler);
+  }, []);
 
   const results = useMemo(() => searchArtifacts(artifacts, query), [artifacts, query]);
 

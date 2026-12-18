@@ -4,8 +4,8 @@ import { buildGraph } from "./graph-model";
 import { parseHash, toHash } from "./route";
 import { searchArtifacts } from "./search";
 
-const artifact = (slug: string, name: string, type: string, relationships: ArtifactSummary["relationships"] = []) =>
-  ({ slug, name, type, version: 1, file: `${slug}.v1.md`, relationships }) satisfies ArtifactSummary;
+const artifact = (slug: string, name: string, type: string, relationships: ArtifactSummary["relationships"] = [], tags: string[] = []) =>
+  ({ slug, name, type, version: 1, file: `${slug}.v1.md`, relationships, tags }) satisfies ArtifactSummary;
 
 describe("route", () => {
   it("parses and builds hashes", () => {
@@ -23,9 +23,9 @@ describe("route", () => {
 
 describe("searchArtifacts", () => {
   const all = [
-    artifact("entity-order", "Order", "Entity"),
-    artifact("event-order-placed", "Order Placed", "Event"),
-    artifact("entity-reorder", "Reorder", "Entity"),
+    artifact("entity-order", "Order", "Entity", [], []),
+    artifact("event-order-placed", "Order Placed", "Event", [], ["HotSpot"]),
+    artifact("entity-reorder", "Reorder", "Entity", [], ["HotSpot", "Milestone1"]),
     artifact("read-model-customer", "Customer", "Read Model"),
   ];
   it("ranks name prefix, then name contains, then others; needs all terms", () => {
@@ -41,6 +41,29 @@ describe("searchArtifacts", () => {
     expect(searchArtifacts(all, "  ")).toEqual([]);
     expect(searchArtifacts(all, "e", 2)).toHaveLength(2);
   });
+  it("filters by a single tag term (#tag)", () => {
+    expect(searchArtifacts(all, "#HotSpot").map((a) => a.slug)).toEqual([
+      "event-order-placed",
+      "entity-reorder",
+    ]);
+  });
+  it("filters by multiple tag terms (all must match)", () => {
+    expect(searchArtifacts(all, "#HotSpot #Milestone1").map((a) => a.slug)).toEqual([
+      "entity-reorder",
+    ]);
+  });
+  it("combines tag and text terms", () => {
+    expect(searchArtifacts(all, "#HotSpot order").map((a) => a.slug)).toEqual([
+      "event-order-placed",
+      "entity-reorder",
+    ]);
+  });
+  it("tag matching is case-insensitive", () => {
+    expect(searchArtifacts(all, "#hotspot").map((a) => a.slug)).toEqual([
+      "event-order-placed",
+      "entity-reorder",
+    ]);
+  });
 });
 
 describe("buildGraph", () => {
@@ -52,11 +75,11 @@ describe("buildGraph", () => {
   ]);
   const b = artifact("entity-b", "B", "Entity");
   it("merges relationships per neighbor and direction, keeps dangling ones", () => {
-    const g = buildGraph(a, new Map([[b.slug, b]]));
-    expect(g.incoming).toEqual([{ slug: "entity-b", exists: true, artifact: b, labels: ["knows", "likes"] }]);
+    const g = buildGraph(a, new Map([[b.slug, b]]), () => undefined);
+    expect(g.incoming).toEqual([{ slug: "entity-b", exists: true, artifact: b, labels: ["knows", "likes"], category: undefined }]);
     expect(g.outgoing).toEqual([
-      { slug: "entity-b", exists: true, artifact: b, labels: [] },
-      { slug: "entity-gone", exists: false, artifact: null, labels: ["uses"] },
+      { slug: "entity-b", exists: true, artifact: b, labels: [], category: undefined },
+      { slug: "entity-gone", exists: false, artifact: null, labels: ["uses"], category: undefined },
     ]);
   });
 });

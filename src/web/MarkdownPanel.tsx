@@ -3,7 +3,10 @@ import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Pencil, Save } from "lucide-react";
 import { api, errorMessage } from "./api";
+import { TagChip } from "./icons";
 import { useToast } from "./toast";
+import { navigate } from "./route";
+import type { TagConfigEntry } from "./data";
 
 const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
 
@@ -51,6 +54,10 @@ interface Props {
   slug: string;
   /** Markdown body as stored on disk. */
   content: string;
+  /** Tags extracted from the artifact's markdown body. */
+  tags: string[];
+  /** Looks up a tag config by name (case-insensitive). */
+  tagConfigFor: (name: string) => TagConfigEntry | undefined;
   /** Called after content was saved. */
   onSaved: () => void;
   /** Link target of the form /artifacts/<slug>. */
@@ -64,7 +71,7 @@ interface Props {
  * right away and returns to the view. Mount one per artifact (key by slug): leaving flushes unsaved changes.
  */
 export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function MarkdownPanel(
-  { slug, content, onSaved, onOpenArtifact, isKnown }: Props,
+  { slug, content, tags, tagConfigFor, onSaved, onOpenArtifact, isKnown }: Props,
   ref: React.ForwardedRef<MarkdownPanelHandle>,
 ) {
   const toast = useToast();
@@ -204,6 +211,25 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
           </button>
         )}
       </div>
+      {tags.length > 0 && (
+        <div className="md-tags" aria-label="Tags">
+          {tags.map((tag) => {
+            const cfg = tagConfigFor(tag);
+            return (
+              <TagChip
+                key={tag}
+                name={tag}
+                color={cfg?.color}
+                onClick={() => {
+                  navigate({ view: "artifacts", id: null });
+                  // Set search to #tag by dispatching a custom event the search box can listen to.
+                  window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${tag}` }));
+                }}
+              />
+            );
+          })}
+        </div>
+      )}
 
       {editing ? (
         <>

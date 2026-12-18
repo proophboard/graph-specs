@@ -16,6 +16,10 @@ import { deleteArtifact } from "../core/delete-artifact.js";
 import { deleteArtifactType } from "../core/delete-artifact-type.js";
 import { renameArtifactType } from "../core/rename-artifact-type.js";
 import { listArtifactTypes } from "../core/list-artifact-types.js";
+import { listTags } from "../core/list-tags.js";
+import { addTag } from "../core/add-tag.js";
+import { updateTag } from "../core/update-tag.js";
+import { deleteTag } from "../core/delete-tag.js";
 import { CommandError } from "../core/errors.js";
 import { WebSocketHub } from "./websocket.js";
 import type { ServerEvent } from "../shared/types.js";
@@ -33,6 +37,8 @@ export interface RunningServer {
   port: number;
   close(): Promise<void>;
 }
+
+type Runner = (root: string, input: object) => Promise<unknown>;
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -52,7 +58,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 }
 
 /** Core commands exposed over HTTP as POST /api/commands/<name>. */
-const COMMANDS: Record<string, { status: number; run: (root: string, input: object) => Promise<unknown> }> = {
+const COMMANDS: Record<string, { status: number; run: Runner }> = {
   "add-artifact": { status: 201, run: addArtifact },
   "change-artifact-markdown": { status: 200, run: changeArtifactMarkdown },
   "rename-artifact-type": { status: 200, run: renameArtifactType },
@@ -62,6 +68,9 @@ const COMMANDS: Record<string, { status: number; run: (root: string, input: obje
   "change-artifact-type": { status: 200, run: changeArtifactType },
   "add-artifact-type": { status: 201, run: addArtifactType },
   "update-artifact-type": { status: 200, run: updateArtifactType },
+  "add-tag": { status: 201, run: addTag },
+  "update-tag": { status: 200, run: updateTag as Runner },
+  "delete-tag": { status: 200, run: deleteTag },
 };
 
 const ERROR_STATUS: Record<CommandError["code"], number> = {
@@ -108,6 +117,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       if (pathname === "/api/types") {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
         return sendJson(res, 200, await listArtifactTypes(root));
+      }
+      if (pathname === "/api/tags") {
+        if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
+        return sendJson(res, 200, await listTags(root));
       }
       if (pathname === "/api/artifacts" || pathname.startsWith("/api/artifacts/")) {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });

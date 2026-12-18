@@ -17,7 +17,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
   index = new ArtifactIndex(root);
   for (const [name, icon] of [["Surface", "Layout"], ["Component", "Box"], ["Event", "Zap"], ["Read Model", "Table"]] as const) {
-    await addArtifactType(root, { name, color: "blue-2", icon });
+    await addArtifactType(root, { name, color: "blue-500", icon });
   }
 });
 afterEach(async () => {
@@ -158,5 +158,50 @@ describe("getArtifact", () => {
     expect(await getArtifact(index, { slug: "event-a" })).toMatchObject({ name: "A", type: "Event", content: "# Hello\n" });
     await expect(getArtifact(index, { slug: "nope" })).rejects.toMatchObject({ code: "not-found" });
     await expect(getArtifact(index, {})).rejects.toMatchObject({ code: "validation" });
+  });
+});
+
+describe("tags in toSummary and listArtifacts", () => {
+  it("tags field is populated from the markdown body", async () => {
+    await add("My Feature", "Component", "This is #HotSpot work in #Milestone1");
+    await index.refresh();
+    const page = await listArtifacts(index, {});
+    const item = page.items.find((a) => a.slug === "component-my-feature")!;
+    expect(item.tags).toEqual(["HotSpot", "Milestone1"]);
+  });
+
+  it("tags field is empty when no hashtags present", async () => {
+    await add("Plain", "Component", "No hashtags here");
+    await index.refresh();
+    const page = await listArtifacts(index, {});
+    const item = page.items.find((a) => a.slug === "component-plain")!;
+    expect(item.tags).toEqual([]);
+  });
+
+  it("filters by a single tag (case-insensitive)", async () => {
+    await add("Alpha", "Component", "#HotSpot");
+    await add("Beta", "Component", "#Milestone1");
+    const page = await listArtifacts(index, { tags: "hotspot" });
+    expect(page.items.map((a) => a.slug)).toEqual(["component-alpha"]);
+  });
+
+  it("filters by multiple tags (all must match)", async () => {
+    await add("Both", "Component", "#HotSpot #Milestone1");
+    await add("OnlyHot", "Component", "#HotSpot");
+    const page = await listArtifacts(index, { tags: "HotSpot,Milestone1" });
+    expect(page.items.map((a) => a.slug)).toEqual(["component-both"]);
+  });
+
+  it("accepts tags as an array", async () => {
+    await add("Tagged", "Component", "#Alpha #Beta");
+    await add("Single", "Component", "#Alpha");
+    const page = await listArtifacts(index, { tags: ["alpha", "beta"] });
+    expect(page.items.map((a) => a.slug)).toEqual(["component-tagged"]);
+  });
+
+  it("returns empty when no artifact matches all required tags", async () => {
+    await add("NoneMatch", "Component", "#Alpha");
+    const page = await listArtifacts(index, { tags: "Alpha,Beta" });
+    expect(page.items).toHaveLength(0);
   });
 });

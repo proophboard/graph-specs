@@ -33,3 +33,62 @@ specs/
 ```
 
 The `.gitkeep` files make git track the otherwise empty directories.
+
+## Tags
+
+Tags are plain `#hashtags` written anywhere in an artifact's markdown body — in prose, lists or headings:
+
+```markdown
+This service has open questions. #HotSpot #Milestone1
+
+See also [Auth Service](/artifacts/component-auth-service "-> uses").
+```
+
+A tag:
+- Is recognized as `#` followed by a letter or underscore, then letters, digits or underscores (`#HotSpot`, `#under_construction`).
+- Is **not** recognized inside fenced code blocks, inline code, or when `#` is followed by a space (markdown heading).
+- Is case-insensitive for filtering and searching: `#HotSpot` and `#hotspot` are the same tag.
+- Can be searched in the web UI by typing `#tagname` in the search box. Multiple tag terms are ANDed: `#HotSpot #Milestone1`.
+
+Tags do not require any configuration to be used. Configuration is optional and stored in `<specsRoot>/tags/`:
+
+```
+specs/
+  tags/
+    hot-spot.json
+    in-progress.json
+```
+
+Each file is named after the kebab-case version of the tag and contains a `TagConfig` object:
+
+```json
+{
+  "name": "HotSpot",
+  "color": "red-500",
+  "icon": "AlertCircle",
+  "effects": ["override-color", "pulse"]
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `name` | The hashtag word without `#`. Must start with a letter or underscore. |
+| `color` | Optional. A palette token (`red-500`, `blue-300`, …). Same set as artifact type colors. |
+| `icon` | Optional. A lucide icon name in PascalCase (`AlertCircle`, `Clock`, …). |
+| `effects` | Optional. Array of graph effects (see below). |
+
+### Tag effects
+
+Effects are applied to any graph node whose artifact carries that tag. Multiple effects stack.
+
+| Effect | Description |
+|--------|-------------|
+| `override-color` | The tag's color replaces the type color on the node background and icon. Last tag in the markdown that has this effect and a color wins. |
+| `pulse` | The node pulses in its effective color — draws attention to open issues. |
+| `dashed-edges` | Incoming and outgoing edges are drawn with a dashed stroke. |
+| `animated-edges` | Like `dashed-edges`, but the dashes animate (march) — signals ongoing work. |
+| `dim` | The node fades to low opacity — suitable for deprecated or archived artifacts. |
+| `outline-only` | The node background becomes transparent, only the outline is shown — for placeholder artifacts. |
+
+Effects from multiple tags on the same artifact are merged: if two tags both have `pulse`, it only applies once.
+For `override-color`, the last tag in the markdown extraction order wins.

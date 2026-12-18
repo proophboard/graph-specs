@@ -13,6 +13,44 @@ export type ServerEvent =
   | { type: "hello" }
   | { type: "changed"; path: string };
 
+/**
+ * A predefined visual effect applied to a graph node or its edges when the artifact carries the tag.
+ * Multiple effects stack; they are applied on top of the artifact's type styling.
+ */
+export type TagEffect =
+  /** Replace the type color with the tag's color on the node background and icon. */
+  | "override-color"
+  /** Node background pulses in its effective color — draws attention to open issues. */
+  | "pulse"
+  /** Incoming and outgoing edges are drawn with a dashed stroke. */
+  | "dashed-edges"
+  /** Dashed edges whose dashes animate (march) — signals ongoing work. */
+  | "animated-edges"
+  /** Node fades to low opacity — suitable for deprecated or archived artifacts. */
+  | "dim"
+  /** Node background becomes transparent, only the outline is shown — for placeholder artifacts. */
+  | "outline-only";
+
+/**
+ * Optional configuration for a tag, stored as `<specsRoot>/tags/<kebab-name>.json`.
+ * Not all tags need a config; a plain `#hashtag` with no config is valid and searchable.
+ */
+export interface TagConfig {
+  /** The hashtag word without `#`, e.g. "HotSpot". */
+  name: string;
+  /** Palette token like "red-500". Optional. */
+  color?: string;
+  /** Lucide icon name in PascalCase, e.g. "AlertCircle". Optional. */
+  icon?: string;
+  /** Visual effects applied to any graph node tagged with this tag. */
+  effects?: TagEffect[];
+}
+
+/** Result of List Tags. */
+export interface TagConfigList {
+  items: (TagConfig & { file: string })[];
+}
+
 /** An artifact type, stored as `<specsRoot>/types/<kebab-case-name>.json`. */
 export interface ArtifactType {
   /** Unique across all types. The file name is the kebab-case version of it. */
@@ -49,6 +87,8 @@ export interface Relationship {
 export interface ArtifactSummary extends ArtifactMeta {
   file: string;
   relationships: Relationship[];
+  /** Hashtag names extracted from the markdown body, without the `#`, preserving original casing. */
+  tags: string[];
   /** Markdown body without frontmatter. Only present when requested. */
   content?: string;
 }

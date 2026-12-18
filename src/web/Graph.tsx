@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ArtifactSummary } from "../shared/types";
 import { buildGraph, type Neighbor } from "./graph-model";
 import { useData } from "./data";
-import { TypeBadge, TypeChip, colorVars, tokenOf } from "./icons";
+import { TagIcons, TypeBadge, TypeChip, colorVars, tokenOf } from "./icons";
+import { resolveTagEffects } from "./tag-effects";
 
 interface EdgeShape {
   key: string;
@@ -16,6 +17,8 @@ interface EdgeShape {
   to: string;
   x1: number;
   x2: number;
+  /** Extra CSS classes from tag effects on either endpoint. */
+  edgeClasses: string;
 }
 
 interface BracketShape {
@@ -44,7 +47,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   /** Called when the user wants to open the EditArtifactDialog (Ctrl+E). */
   onEditRequest?: (slug: string) => void;
 }) {
-  const { bySlug, typeFor } = useData();
+  const { bySlug, typeFor, tagConfigFor } = useData();
   const model = buildGraph(focus, bySlug, typeFor);
   // Keyboard cursor: col = "in" | "focus" | "out", row = index within the col.
   const [cursor, setCursor] = useState<{ col: "in" | "focus" | "out"; row: number } | null>(null);
@@ -207,6 +210,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
           to,
           x1: sx,
           x2: ex,
+          edgeClasses: [node.dataset.edgeClasses ?? "", center.dataset.edgeClasses ?? ""].filter(Boolean).join(" "),
         });
       });
       setEdges(out);
@@ -299,6 +303,10 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   }, [focus, bySlug]);
 
   const focusType = typeFor(focus.type);
+  const focusEffects = resolveTagEffects(focus.tags, tagConfigFor, focusType?.color ?? "");
+  const focusColor = focusEffects.effectiveColor;
+  const focusNodeClass = ["node", "focus", ...focusEffects.cssClasses].join(" ");
+  const focusEdgeClassStr = focusEffects.edgeCssClasses.join(" ") || undefined;
 
   return (
     <div className="graph" data-brackets={showBrackets ? "true" : undefined} ref={(el) => { (root as React.MutableRefObject<HTMLDivElement | null>).current = el; (graphRef as React.MutableRefObject<HTMLDivElement | null>).current = el; }} tabIndex={-1} aria-label="Artifact graph">
@@ -358,7 +366,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
           <path
             key={e.key}
             d={e.d}
-            className={e.dangling ? "dangling" : undefined}
+            className={[e.dangling ? "dangling" : undefined, e.edgeClasses || undefined].filter(Boolean).join(" ") || undefined}
             stroke={`url(#edge-${i})`}
             markerEnd={`url(#arrow-${i})`}
             style={{ color: `hsl(var(--type-${e.to}))` }}
@@ -389,17 +397,21 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
       </div>
 
       <div
-        className="node focus"
+        className={focusNodeClass}
         data-node="focus"
-        data-color={focusType?.color ?? ""}
+        data-color={focusColor}
+        data-edge-classes={focusEdgeClassStr}
         aria-current="true"
         data-graph-cursor={!selectedSlug || selectedSlug === focus.slug ? "true" : undefined}
-        style={colorVars(focusType?.color ?? "")}
+        style={colorVars(focusColor)}
       >
-        <TypeBadge color={focusType?.color ?? ""} icon={focusType?.icon ?? "File"} size={44} />
+        <TypeBadge color={focusColor} icon={focusType?.icon ?? "File"} size={44} />
         <div className="text">
           <div className="n">{focus.name}</div>
-          <TypeChip color={focusType?.color ?? ""} name={focus.type} />
+          <TypeChip color={focusColor} name={focus.type} />
+          {focusEffects.iconEntries.length > 0 && (
+            <TagIcons iconEntries={focusEffects.iconEntries} size={13} />
+          )}
         </div>
       </div>
 
@@ -428,7 +440,7 @@ function NeighborNode({
   selected?: boolean;
   groupStart?: boolean;
 }) {
-  const { typeFor } = useData();
+  const { typeFor, tagConfigFor } = useData();
   const attrs = {
     "data-edge": `${side}|${neighbor.slug}`,
     "data-labels": neighbor.labels.join("\u0000"),
@@ -446,20 +458,28 @@ function NeighborNode({
     );
   }
   const type = typeFor(neighbor.artifact.type);
+  const effects = resolveTagEffects(neighbor.artifact.tags, tagConfigFor, type?.color ?? "");
+  const effectiveColor = effects.effectiveColor;
+  const nodeClass = ["node", ...effects.cssClasses].join(" ");
+  const edgeClassStr = effects.edgeCssClasses.join(" ") || undefined;
   return (
     <button
       type="button"
-      className="node"
+      className={nodeClass}
       {...attrs}
-      data-color={type?.color ?? ""}
+      data-color={effectiveColor}
+      data-edge-classes={edgeClassStr}
       data-graph-cursor={selected ? "true" : undefined}
-      style={{ ...colorVars(type?.color ?? ""), marginTop: groupStart ? 16 : undefined }}
+      style={{ ...colorVars(effectiveColor), marginTop: groupStart ? 16 : undefined }}
       onClick={() => onFocus(neighbor.slug)}
     >
-      <TypeBadge color={type?.color ?? ""} icon={type?.icon ?? "File"} size={32} />
+      <TypeBadge color={effectiveColor} icon={type?.icon ?? "File"} size={32} />
       <span className="text">
         <span className="n" style={{ display: "block" }}>{neighbor.artifact.name}</span>
-        <TypeChip color={type?.color ?? ""} name={neighbor.artifact.type} />
+        <TypeChip color={effectiveColor} name={neighbor.artifact.type} />
+        {effects.iconEntries.length > 0 && (
+          <TagIcons iconEntries={effects.iconEntries} size={12} />
+        )}
       </span>
     </button>
   );

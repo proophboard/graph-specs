@@ -1,7 +1,8 @@
-import { Shapes, Waypoints } from "lucide-react";
+import { Shapes, Tags, Waypoints } from "lucide-react";
 import { ArtifactsView } from "./ArtifactsView";
 import { navigate, useRoute } from "./route";
 import { Topbar } from "./Topbar";
+import { TagsView } from "./TagsView";
 import { TypesView } from "./TypesView";
 
 export function App() {
@@ -35,8 +36,26 @@ export function App() {
           >
             <Shapes size={20} aria-hidden />
           </a>
+          <a
+            href="#/tags"
+            title="Tags"
+            aria-label="Tags"
+            aria-current={route.view === "tags" ? "page" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigate({ view: "tags", id: null });
+            }}
+          >
+            <Tags size={20} aria-hidden />
+          </a>
         </nav>
-        {route.view === "types" ? <TypesView selected={route.id} /> : <ArtifactsView selected={route.id} />}
+        {route.view === "types" ? (
+          <TypesView selected={route.id} />
+        ) : route.view === "tags" ? (
+          <TagsView selected={route.id} />
+        ) : (
+          <ArtifactsView selected={route.id} />
+        )}
       </div>
     </div>
   );

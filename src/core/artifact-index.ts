@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Relationship } from "../shared/types.js";
-import { extractArtifactLinks, splitFrontmatter, type ParsedLink } from "./markdown.js";
+import { extractArtifactLinks, extractTags, splitFrontmatter, type ParsedLink } from "./markdown.js";
 
 export interface IndexEntry {
   slug: string;
@@ -14,6 +14,8 @@ export interface IndexEntry {
   /** Changes when a file is replaced by a rename (atomic writes), even if mtime and size look the same. */
   ino: number;
   links: ParsedLink[];
+  /** Hashtag names extracted from the body, without `#`, first-seen casing. */
+  tags: string[];
 }
 
 interface Edge {
@@ -140,6 +142,7 @@ export class ArtifactIndex {
               size: item.size,
               ino: item.ino,
               links: extractArtifactLinks(body).filter((l) => l.slug !== item.slug), // no self-links
+              tags: extractTags(body),
             });
           } catch {
             /* vanished between stat and read; picked up on the next refresh */

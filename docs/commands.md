@@ -320,10 +320,11 @@ between requests.
 | `after` | Cursor: `nextCursor` of the previous page. |
 | `type` | Only artifacts of this type (name; matched like a file name). |
 | `q` | Case-insensitive substring of name or slug. |
+| `tags` | Comma-separated tag names (or array). Only artifacts that carry **all** of the given tags are returned. Matching is case-insensitive. Example: `HotSpot,Milestone1`. |
 | `includeContent` | `true` to include the markdown body (without frontmatter). Default `false`. |
 
-Result: `{ items: [{ name, slug, type, version, file, relationships, content? }], nextCursor }`. `nextCursor` is
-`null` on the last page.
+Result: `{ items: [{ name, slug, type, version, file, relationships, tags, content? }], nextCursor }`. `nextCursor` is
+`null` on the last page. `tags` is the array of hashtag names (without `#`) extracted from the artifact's markdown body.
 
 ```sh
 npx @proophboard/graph-specs list-artifacts --type Event --limit 20      # JSON lines, cursor on stderr
@@ -333,11 +334,12 @@ npx @proophboard/graph-specs list-artifacts --all --include-content      # walk 
 
 ```
 GET /api/artifacts?type=Event&limit=20&after=event-todo-added
+GET /api/artifacts?tags=HotSpot%2CMilestone1
 ```
 
 ## Get Artifact
 
-Core: `getArtifact(index, { slug })`. Returns one artifact with `content` and `relationships`; `not-found` if unknown.
+Core: `getArtifact(index, { slug })`. Returns one artifact with `content`, `relationships` and `tags`; `not-found` if unknown.
 
 ```sh
 npx @proophboard/graph-specs get-artifact component-sidebar
@@ -348,3 +350,79 @@ GET /api/artifacts/component-sidebar
 ```
 
 Both queries respond with `400` for invalid parameters and `GET` only (`405` otherwise).
+
+# Tag Config Commands
+
+Tag configs are optional visual configurations for `#hashtags`. See [Tags](configuration.md#tags) for the full format.
+
+## List Tags
+
+Core: `listTags(specsRoot)` in `src/core/list-tags.ts`.
+
+All tag configs, sorted by file name: `{ items: [{ name, color?, icon?, effects?, file }] }`. Invalid files are skipped.
+
+```
+GET /api/tags
+```
+
+## Add Tag Config
+
+Core: `addTag(specsRoot, input)` in `src/core/add-tag.ts`.
+
+Writes `<specsRoot>/tags/<kebab-name>.json`. Fails with `conflict` if the file already exists.
+
+| Field | Rules |
+|-------|-------|
+| `name` | Required. Must start with a letter or underscore; letters, digits and underscores only (`HotSpot`, `under_construction`). The kebab-case version is the file name. |
+| `color` | Optional. A palette token (`red-500`, `blue-300`, …). |
+| `icon` | Optional. A lucide icon name in PascalCase (`AlertCircle`, `Clock`, …). |
+| `effects` | Optional. Array of effect names. See [Tag effects](configuration.md#tag-effects) for the full list. |
+
+```
+POST /api/commands/add-tag
+Content-Type: application/json
+
+{ "name": "HotSpot", "color": "red-500", "icon": "AlertCircle", "effects": ["override-color", "pulse"] }
+```
+
+Responses: `201` with `{ name, color?, icon?, effects?, file }`, `400` invalid input, `409` name already exists.
+
+## Update Tag Config
+
+Core: `updateTag(specsRoot, input)` in `src/core/update-tag.ts`.
+
+Partial update: reads the existing file, merges the provided fields, writes back. Only the passed fields are changed.
+Pass `color: ""`, `icon: ""`, or `effects: []` to clear those fields. `name` is required to identify the file and
+cannot be changed. Unknown tag fails with `not-found`.
+
+```
+POST /api/commands/update-tag
+Content-Type: application/json
+
+{ "name": "HotSpot", "color": "orange-500" }
+```
+
+Responses: `200` with `{ name, color?, icon?, effects?, file }`, `400` invalid input, `404` unknown tag.
+
+## Delete Tag Config
+
+Core: `deleteTag(specsRoot, input)` in `src/core/delete-tag.ts`.
+
+Deletes `<specsRoot>/tags/<kebab-name>.json`. Tags have no blocking relationships: the config can always be deleted.
+The `#hashtag` in any artifact's markdown is not affected — only the visual configuration is removed.
+
+| Field | Rules |
+|-------|-------|
+| `name` | Required. Same matching as Add Tag Config. |
+| `dryRun` | Optional. `true` returns the result without deleting. |
+
+Result: `{ name, file, deleted, dryRun }`.
+
+```
+POST /api/commands/delete-tag
+Content-Type: application/json
+
+{ "name": "HotSpot" }
+```
+
+Responses: `200` with the result, `400` invalid input, `404` unknown tag.

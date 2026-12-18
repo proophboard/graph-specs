@@ -444,3 +444,102 @@ dialog p { margin: 0; line-height: 1.5; }
   text-transform: uppercase;
   fill: hsl(var(--muted-foreground) / 0.5);
 }
+
+/* ── Tag effects ────────────────────────────────────────────── */
+
+/* Pulsing attention effect */
+.tag-effect-pulse {
+  animation: tag-pulse 2s ease-in-out infinite;
+}
+@keyframes tag-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.45; }
+}
+
+/* Fade-out for deprecated / archived artifacts */
+.tag-effect-dim {
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+.tag-effect-dim:hover {
+  opacity: 0.9;
+}
+
+/* Outline-only: transparent fill, border stays */
+.tag-effect-outline-only .badge {
+  background: transparent !important;
+  border-width: 2px;
+}
+.tag-effect-outline-only .node-label {
+  opacity: 0.7;
+}
+
+/* Edge: static dashes */
+.tag-effect-dashed-edges {
+  stroke-dasharray: 8 4;
+}
+
+/* Edge: animated marching dashes */
+.tag-effect-animated-edges {
+  stroke-dasharray: 8 4;
+  animation: tag-march 0.9s linear infinite;
+}
+@keyframes tag-march {
+  to { stroke-dashoffset: -36; }
+}
+
+/* ── Tag icons row (inside graph nodes) ─────────────────────── */
+
+.tag-icons {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.tag-icon {
+  display: flex;
+  align-items: center;
+  color: var(--c, currentColor);
+}
+
+/* ── Tag chips (clickable #hashtag pills) ───────────────────── */
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  line-height: 1.6;
+  transition: background 0.15s, border-color 0.15s;
+  font-family: inherit;
+}
+
+.tag-chip:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+
+.tag-chip--colored {
+  color: var(--c-fg, var(--text-2));
+  background: color-mix(in srgb, var(--c) 15%, transparent);
+  border-color: color-mix(in srgb, var(--c) 40%, transparent);
+}
+
+.tag-chip--colored:hover {
+  background: color-mix(in srgb, var(--c) 25%, transparent);
+  border-color: color-mix(in srgb, var(--c) 65%, transparent);
+}
+
+/* ── Markdown panel tag row ─────────────────────────────────── */
+.md-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 16px 2px;
+}

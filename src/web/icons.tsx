@@ -45,3 +45,48 @@ export const TypeChip = memo(function TypeChip({ color, name }: { color: string;
     </span>
   );
 });
+
+/**
+ * A row of small tag icons, one per tag that has an icon configured.
+ * Used in graph nodes to show multiple tag icons without a badge background.
+ */
+export const TagIcons = memo(function TagIcons({
+  iconEntries,
+  size = 14,
+}: {
+  iconEntries: { icon: string; color: string }[];
+  size?: number;
+}) {
+  if (iconEntries.length === 0) return null;
+  return (
+    <span className="tag-icons" aria-hidden>
+      {iconEntries.map((entry, i) => (
+        <span key={i} className="tag-icon" style={colorVars(entry.color)}>
+          <LucideByName name={entry.icon} size={size} />
+        </span>
+      ))}
+    </span>
+  );
+});
+
+/** A clickable `#Tag` pill. Optionally styled in the tag's configured color. */
+export const TagChip = memo(function TagChip({
+  name,
+  color,
+  onClick,
+}: {
+  name: string;
+  color?: string;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tag-chip${color ? " tag-chip--colored" : ""}`}
+      style={color ? colorVars(color) : undefined}
+      onClick={onClick}
+    >
+      #{name}
+    </button>
+  );
+});

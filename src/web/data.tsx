@@ -1,21 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ArtifactSummary, ArtifactType, ServerEvent } from "../shared/types";
+import type { ArtifactSummary, ArtifactType, ServerEvent, TagConfig } from "../shared/types";
 import { toKebabCase } from "../shared/kebab";
 import { api, errorMessage } from "./api";
 
 export type TypeEntry = ArtifactType & { file: string };
+export type TagConfigEntry = TagConfig & { file: string };
 
 interface Data {
   types: TypeEntry[];
   artifacts: ArtifactSummary[];
+  tagConfigs: TagConfigEntry[];
   bySlug: ReadonlyMap<string, ArtifactSummary>;
   /** Looks a type up by name, ignoring spelling (case, spaces), like the server does. */
   typeFor: (name: string) => TypeEntry | undefined;
+  /** Looks a tag config up by tag name, case-insensitive. */
+  tagConfigFor: (name: string) => TagConfigEntry | undefined;
   loaded: boolean;
   error: string | null;
   /** Increments after every successful reload, so detail views know to refetch. */
   version: number;
-  /** Reloads types and artifacts; resolves with the fresh artifact list. */
+  /** Reloads types, artifacts and tag configs; resolves with the fresh artifact list. */
   refresh: () => Promise<ArtifactSummary[]>;
 }
 
@@ -25,6 +29,7 @@ const Ctx = createContext<Data | null>(null);
 export function DataProvider({ children }: { children: ReactNode }) {
   const [types, setTypes] = useState<TypeEntry[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactSummary[]>([]);
+  const [tagConfigs, setTagConfigs] = useState<TagConfigEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -33,10 +38,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async (): Promise<ArtifactSummary[]> => {
     const ticket = ++latest.current;
     try {
-      const [t, a] = await Promise.all([api.listTypes(), api.listAllArtifacts()]);
+      const [t, a, tc] = await Promise.all([api.listTypes(), api.listAllArtifacts(), api.listTags()]);
       if (ticket !== latest.current) return [];
       setTypes(t.items);
       setArtifacts(a);
+      setTagConfigs(tc.items);
       setError(null);
       setLoaded(true);
       setVersion((v) => v + 1);
@@ -80,17 +86,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Data>(() => {
     const byKey = new Map(types.map((t) => [toKebabCase(t.name), t]));
+    const tagByKey = new Map(tagConfigs.map((tc) => [tc.name.toLowerCase(), tc]));
     return {
       types,
       artifacts,
+      tagConfigs,
       bySlug: new Map(artifacts.map((a) => [a.slug, a])),
       typeFor: (name) => byKey.get(toKebabCase(name)),
+      tagConfigFor: (name) => tagByKey.get(name.toLowerCase()),
       loaded,
       error,
       version,
       refresh,
     };
-  }, [types, artifacts, loaded, error, version, refresh]);
+  }, [types, artifacts, tagConfigs, loaded, error, version, refresh]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
