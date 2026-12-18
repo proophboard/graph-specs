@@ -235,7 +235,6 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
             color={cfg?.color}
             icon={cfg?.icon}
             onClick={() => {
-              navigate({ view: "artifacts", id: null });
               window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${name}` }));
             }}
           />

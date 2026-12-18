@@ -10,7 +10,7 @@ export interface TagEffectResult {
   /** CSS class names to apply to this artifact's edges. */
   edgeCssClasses: string[];
   /** All configured tags that have an icon, in markdown extraction order. */
-  iconEntries: { icon: string; color: string }[];
+  iconEntries: { name: string; icon: string; color: string }[];
 }
 
 const EFFECT_NODE_CLASSES: Partial<Record<TagEffect, string>> = {
@@ -39,7 +39,7 @@ export function resolveTagEffects(
   let effectiveColor = defaultColor;
   const nodeClassSet = new Set<string>();
   const edgeClassSet = new Set<string>();
-  const iconEntries: { icon: string; color: string }[] = [];
+  const iconEntries: { name: string; icon: string; color: string }[] = [];
 
   for (const tag of tags) {
     const config = tagConfigFor(tag);
@@ -57,7 +57,7 @@ export function resolveTagEffects(
     }
 
     if (config.icon) {
-      iconEntries.push({ icon: config.icon, color: config.color ?? defaultColor });
+      iconEntries.push({ name: config.name, icon: config.icon, color: config.color ?? defaultColor });
     }
   }
 

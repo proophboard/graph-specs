@@ -2,6 +2,7 @@ import { memo, type CSSProperties, type ComponentType } from "react";
 import * as lucide from "lucide-react";
 import { isTypeColor } from "../shared/palette";
 import { isIconName } from "../shared/icon-filter";
+import {navigate} from "./route";
 
 type IconComponent = ComponentType<{ size?: number | string; strokeWidth?: number; "aria-hidden"?: boolean }>;
 
@@ -54,16 +55,22 @@ export const TagIcons = memo(function TagIcons({
   iconEntries,
   size = 14,
 }: {
-  iconEntries: { icon: string; color: string }[];
+  iconEntries: { icon: string; color: string; name: string }[];
   size?: number;
 }) {
   if (iconEntries.length === 0) return null;
   return (
     <span className="tag-icons" aria-hidden>
       {iconEntries.map((entry, i) => (
-        <span key={i} className="tag-icon" style={colorVars(entry.color)}>
-          <LucideByName name={entry.icon} size={size} />
-        </span>
+        <TagBadge name={entry.name}
+                  color={entry.color}
+                  icon={entry.icon}
+                  size={13}
+                  iconOnly={true}
+                  onClick={() => {
+                    window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${entry.name}` }));
+                  }}
+        />
       ))}
     </span>
   );
@@ -79,11 +86,15 @@ export const TagBadge = memo(function TagBadge({
   color,
   icon,
   onClick,
+  iconOnly,
+  size = 12,
 }: {
   name: string;
   color?: string;
   icon?: string;
   onClick?: () => void;
+  iconOnly?: boolean;
+  size?: number;
 }) {
   return (
     <button
@@ -92,8 +103,8 @@ export const TagBadge = memo(function TagBadge({
       style={color ? colorVars(color) : undefined}
       onClick={onClick}
     >
-      {icon && <LucideByName name={icon} size={12} />}
-      #{name}
+      {icon && <LucideByName name={icon} size={size} />}
+      {!iconOnly && <>#{name}</>}
     </button>
   );
 });
