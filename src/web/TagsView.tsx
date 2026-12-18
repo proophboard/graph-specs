@@ -48,7 +48,7 @@ export function TagsView({ selected }: { selected: string | null }) {
             </p>
           </div>
         ) : (
-          <ul className="list" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          <ul className="list">
             {tagConfigs.map((t) => {
               const count = counts.get(t.name.toLowerCase()) ?? 0;
               return (
