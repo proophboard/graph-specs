@@ -4,8 +4,8 @@ import { TYPE_COLORS, isTypeColor } from "./palette";
 
 describe("palette", () => {
   it("validates tokens", () => {
-    expect(isTypeColor("blue-2")).toBe(true);
-    expect(isTypeColor("blue-3")).toBe(false);
+    expect(isTypeColor("blue-500")).toBe(true);
+    expect(isTypeColor("blue-2")).toBe(false);
     expect(isTypeColor("#fff")).toBe(false);
     expect(isTypeColor(undefined)).toBe(false);
   });

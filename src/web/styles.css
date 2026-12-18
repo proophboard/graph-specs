@@ -196,14 +196,14 @@ button { cursor: pointer; }
 /* Type badge and chip: translucent tint of the type color, border, icon and text in the same hue. */
 .badge {
   display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 10px;
-  --c: var(--type-gray-1); --c-fg: var(--type-gray-1-foreground);
+  --c: var(--type-gray-500); --c-fg: var(--type-gray-text);
   background: linear-gradient(145deg, hsl(var(--c) / calc(var(--tint) + 0.08)), hsl(var(--c) / var(--tint)));
   color: hsl(var(--c-fg)); box-shadow: inset 0 0 0 1px hsl(var(--c) / var(--tint-border)), 0 0 14px -2px hsl(var(--c) / var(--glow));
 }
 .badge svg { filter: drop-shadow(0 0 4px hsl(var(--c) / var(--glow))); }
 .chip {
   display: inline-flex; align-items: center; max-width: 100%; height: 22px; padding: 0 9px; border-radius: 999px;
-  --c: var(--type-gray-1); --c-fg: var(--type-gray-1-foreground);
+  --c: var(--type-gray-500); --c-fg: var(--type-gray-text);
   background: hsl(var(--c) / var(--tint)); color: hsl(var(--c-fg)); font-size: 12px; font-weight: 600; letter-spacing: 0.01em;
   box-shadow: inset 0 0 0 1px hsl(var(--c) / var(--tint-border)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -228,6 +228,12 @@ button { cursor: pointer; }
 }
 .swatch[aria-pressed="true"] { border-color: hsl(var(--card)); box-shadow: 0 0 0 2px hsl(var(--primary)); }
 .swatch:hover { transform: scale(1.1); }
+.color-picker { display: flex; flex-direction: column; gap: 8px; }
+.shade-popover {
+  display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px;
+  padding: 8px; border-radius: 10px; background: hsl(var(--muted)); animation: pop-in 0.12s ease-out;
+}
+.shade-swatch { border-radius: 6px; }
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; max-height: 220px; overflow: auto; padding: 2px; }
 .icon-grid button {
   display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border: 0; border-radius: 8px;
@@ -265,7 +271,7 @@ button { cursor: pointer; }
   box-shadow: var(--shadow-card); animation: pop-in 0.25s ease-out both;
   transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
 }
-.node { --c: var(--type-gray-1); border-color: hsl(var(--c) / 0.4); }
+.node { --c: var(--type-gray-500); border-color: hsl(var(--c) / 0.4); }
 button.node:hover { transform: translateY(-2px); border-color: hsl(var(--c) / 0.9); box-shadow: var(--shadow-lift), 0 0 22px -2px hsl(var(--c) / var(--glow)); }
 .node { box-shadow: var(--shadow-card), 0 2px 12px -4px hsl(var(--c) / calc(var(--glow) * 0.55)); }
 .node .text { min-width: 0; flex: 1; }
@@ -283,7 +289,7 @@ button.node:hover { transform: translateY(-2px); border-color: hsl(var(--c) / 0.
 .edges marker path { stroke: none; }
 .edge-label {
   position: absolute; transform: translate(-50%, -50%); max-width: 170px; padding: 2px 10px; z-index: 2;
-  --c: var(--type-gray-1); --c-fg: var(--type-gray-1-foreground);
+  --c: var(--type-gray-500); --c-fg: var(--type-gray-text);
   border: 1px solid hsl(var(--c) / var(--tint-border)); border-radius: 999px; background: hsl(var(--card)); color: hsl(var(--c-fg));
   box-shadow: var(--shadow-card), 0 0 12px -3px hsl(var(--c) / var(--glow)); font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
 }

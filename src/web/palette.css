@@ -1,100 +1,476 @@
 /*
- * Type palette. An artifact type stores a token like "blue-2" (see src/shared/palette.ts); this is what the token
- * looks like. Every theme has to define for all tokens, as HSL triples:
- *   --type-<token>             the vivid base color: edges, glows, borders and the tinted background of badges
- *   --type-<token>-foreground  text and icon color on that tint (dark in light themes, light in dark themes)
- * Badges and chips are drawn as a translucent tint of the base color (--tint) with foreground text of the same
- * hue, so they stay readable on any surface. Custom themes only need to override these variables.
- * Shade 1 is the bright, glowing one, shade 2 the deeper, richer one. palette.test.ts checks that no token is missing.
+ * Type palette — MUI-style 9-shade scale per hue.
+ *
+ * Each theme defines two base variables per hue:
+ *   --type-<hue>-h   hue angle (0–360)
+ *   --type-<hue>-s   saturation (e.g. 90%)
+ *
+ * All 9 shades and their foregrounds are derived from those two vars with fixed lightness steps,
+ * so a custom theme only needs to set --type-<hue>-h and --type-<hue>-s to restyle an entire hue.
+ *
+ * Lightness scale (light theme):
+ *   100 → 95%   200 → 88%   300 → 78%   400 → 66%   500 → 54%
+ *   600 → 43%   700 → 33%   800 → 24%   900 → 16%
+ *
+ * Foreground: shades 100–400 use a dark text (20% lightness); 500–900 use light text (93%).
+ *
+ * --tint / --tint-border / --glow control badge and chip translucency (unchanged).
  */
+
 :root {
   --tint: 0.18;
   --tint-border: 0.42;
   --glow: 0.44;
-  --type-red-1: 356 100% 62%;
-  --type-red-1-foreground: 356 95% 30%;
-  --type-red-2: 346 85% 50%;
-  --type-red-2-foreground: 346 95% 30%;
-  --type-orange-1: 22 100% 56%;
-  --type-orange-1-foreground: 22 95% 30%;
-  --type-orange-2: 14 90% 50%;
-  --type-orange-2-foreground: 14 95% 30%;
-  --type-amber-1: 42 100% 50%;
-  --type-amber-1-foreground: 42 95% 22%;
-  --type-amber-2: 34 95% 45%;
-  --type-amber-2-foreground: 34 95% 22%;
-  --type-green-1: 142 80% 45%;
-  --type-green-1-foreground: 142 95% 22%;
-  --type-green-2: 156 85% 36%;
-  --type-green-2-foreground: 156 95% 22%;
-  --type-teal-1: 170 90% 42%;
-  --type-teal-1-foreground: 170 95% 22%;
-  --type-teal-2: 180 90% 34%;
-  --type-teal-2-foreground: 180 95% 22%;
-  --type-cyan-1: 190 100% 50%;
-  --type-cyan-1-foreground: 190 95% 22%;
-  --type-cyan-2: 200 95% 44%;
-  --type-cyan-2-foreground: 200 95% 22%;
-  --type-blue-1: 215 100% 62%;
-  --type-blue-1-foreground: 215 90% 24%;
-  --type-blue-2: 228 90% 56%;
-  --type-blue-2-foreground: 228 90% 24%;
-  --type-violet-1: 265 100% 68%;
-  --type-violet-1-foreground: 265 90% 24%;
-  --type-violet-2: 278 85% 56%;
-  --type-violet-2-foreground: 278 90% 24%;
-  --type-pink-1: 325 100% 64%;
-  --type-pink-1-foreground: 325 95% 30%;
-  --type-pink-2: 338 90% 56%;
-  --type-pink-2-foreground: 338 95% 30%;
-  --type-gray-1: 220 14% 58%;
-  --type-gray-1-foreground: 220 12% 28%;
-  --type-gray-2: 222 12% 42%;
-  --type-gray-2-foreground: 222 12% 28%;
+
+  /* ── hue/saturation bases ─────────────────────────────────────────── */
+  --type-red-h: 356; --type-red-s: 90%;
+  --type-orange-h: 22; --type-orange-s: 95%;
+  --type-amber-h: 40; --type-amber-s: 95%;
+  --type-green-h: 142; --type-green-s: 72%;
+  --type-teal-h: 172; --type-teal-s: 80%;
+  --type-cyan-h: 192; --type-cyan-s: 90%;
+  --type-blue-h: 215; --type-blue-s: 90%;
+  --type-violet-h: 265; --type-violet-s: 88%;
+  --type-pink-h: 328; --type-pink-s: 90%;
+  --type-gray-h: 220; --type-gray-s: 12%;
+
+  /*
+   * --type-<hue>-text: legible text color for use on a lightly tinted surface (badge, chip, edge label).
+   * Always a dark, saturated tone — independent of the selected shade.
+   */
+  --type-red-text: var(--type-red-h) var(--type-red-s) 28%;
+  --type-orange-text: var(--type-orange-h) var(--type-orange-s) 26%;
+  --type-amber-text: var(--type-amber-h) var(--type-amber-s) 24%;
+  --type-green-text: var(--type-green-h) var(--type-green-s) 24%;
+  --type-teal-text: var(--type-teal-h) var(--type-teal-s) 22%;
+  --type-cyan-text: var(--type-cyan-h) var(--type-cyan-s) 22%;
+  --type-blue-text: var(--type-blue-h) var(--type-blue-s) 24%;
+  --type-violet-text: var(--type-violet-h) var(--type-violet-s) 26%;
+  --type-pink-text: var(--type-pink-h) var(--type-pink-s) 28%;
+  --type-gray-text: var(--type-gray-h) var(--type-gray-s) 28%;
+
+  /* ── red ─────────────────────────────────────────────────────────── */
+  --type-red-100: var(--type-red-h) var(--type-red-s) 95%;
+  --type-red-100-foreground: var(--type-red-h) var(--type-red-s) 20%;
+  --type-red-200: var(--type-red-h) var(--type-red-s) 88%;
+  --type-red-200-foreground: var(--type-red-h) var(--type-red-s) 20%;
+  --type-red-300: var(--type-red-h) var(--type-red-s) 78%;
+  --type-red-300-foreground: var(--type-red-h) var(--type-red-s) 20%;
+  --type-red-400: var(--type-red-h) var(--type-red-s) 66%;
+  --type-red-400-foreground: var(--type-red-h) var(--type-red-s) 20%;
+  --type-red-500: var(--type-red-h) var(--type-red-s) 54%;
+  --type-red-500-foreground: var(--type-red-h) 30% 93%;
+  --type-red-600: var(--type-red-h) var(--type-red-s) 43%;
+  --type-red-600-foreground: var(--type-red-h) 30% 93%;
+  --type-red-700: var(--type-red-h) var(--type-red-s) 33%;
+  --type-red-700-foreground: var(--type-red-h) 30% 93%;
+  --type-red-800: var(--type-red-h) var(--type-red-s) 24%;
+  --type-red-800-foreground: var(--type-red-h) 30% 93%;
+  --type-red-900: var(--type-red-h) var(--type-red-s) 16%;
+  --type-red-900-foreground: var(--type-red-h) 30% 93%;
+
+  /* ── orange ──────────────────────────────────────────────────────── */
+  --type-orange-100: var(--type-orange-h) var(--type-orange-s) 95%;
+  --type-orange-100-foreground: var(--type-orange-h) var(--type-orange-s) 20%;
+  --type-orange-200: var(--type-orange-h) var(--type-orange-s) 88%;
+  --type-orange-200-foreground: var(--type-orange-h) var(--type-orange-s) 20%;
+  --type-orange-300: var(--type-orange-h) var(--type-orange-s) 78%;
+  --type-orange-300-foreground: var(--type-orange-h) var(--type-orange-s) 20%;
+  --type-orange-400: var(--type-orange-h) var(--type-orange-s) 66%;
+  --type-orange-400-foreground: var(--type-orange-h) var(--type-orange-s) 20%;
+  --type-orange-500: var(--type-orange-h) var(--type-orange-s) 54%;
+  --type-orange-500-foreground: var(--type-orange-h) 30% 93%;
+  --type-orange-600: var(--type-orange-h) var(--type-orange-s) 43%;
+  --type-orange-600-foreground: var(--type-orange-h) 30% 93%;
+  --type-orange-700: var(--type-orange-h) var(--type-orange-s) 33%;
+  --type-orange-700-foreground: var(--type-orange-h) 30% 93%;
+  --type-orange-800: var(--type-orange-h) var(--type-orange-s) 24%;
+  --type-orange-800-foreground: var(--type-orange-h) 30% 93%;
+  --type-orange-900: var(--type-orange-h) var(--type-orange-s) 16%;
+  --type-orange-900-foreground: var(--type-orange-h) 30% 93%;
+
+  /* ── amber ───────────────────────────────────────────────────────── */
+  --type-amber-100: var(--type-amber-h) var(--type-amber-s) 95%;
+  --type-amber-100-foreground: var(--type-amber-h) var(--type-amber-s) 20%;
+  --type-amber-200: var(--type-amber-h) var(--type-amber-s) 88%;
+  --type-amber-200-foreground: var(--type-amber-h) var(--type-amber-s) 20%;
+  --type-amber-300: var(--type-amber-h) var(--type-amber-s) 78%;
+  --type-amber-300-foreground: var(--type-amber-h) var(--type-amber-s) 20%;
+  --type-amber-400: var(--type-amber-h) var(--type-amber-s) 66%;
+  --type-amber-400-foreground: var(--type-amber-h) var(--type-amber-s) 20%;
+  --type-amber-500: var(--type-amber-h) var(--type-amber-s) 54%;
+  --type-amber-500-foreground: var(--type-amber-h) 30% 93%;
+  --type-amber-600: var(--type-amber-h) var(--type-amber-s) 43%;
+  --type-amber-600-foreground: var(--type-amber-h) 30% 93%;
+  --type-amber-700: var(--type-amber-h) var(--type-amber-s) 33%;
+  --type-amber-700-foreground: var(--type-amber-h) 30% 93%;
+  --type-amber-800: var(--type-amber-h) var(--type-amber-s) 24%;
+  --type-amber-800-foreground: var(--type-amber-h) 30% 93%;
+  --type-amber-900: var(--type-amber-h) var(--type-amber-s) 16%;
+  --type-amber-900-foreground: var(--type-amber-h) 30% 93%;
+
+  /* ── green ───────────────────────────────────────────────────────── */
+  --type-green-100: var(--type-green-h) var(--type-green-s) 95%;
+  --type-green-100-foreground: var(--type-green-h) var(--type-green-s) 20%;
+  --type-green-200: var(--type-green-h) var(--type-green-s) 88%;
+  --type-green-200-foreground: var(--type-green-h) var(--type-green-s) 20%;
+  --type-green-300: var(--type-green-h) var(--type-green-s) 78%;
+  --type-green-300-foreground: var(--type-green-h) var(--type-green-s) 20%;
+  --type-green-400: var(--type-green-h) var(--type-green-s) 66%;
+  --type-green-400-foreground: var(--type-green-h) var(--type-green-s) 20%;
+  --type-green-500: var(--type-green-h) var(--type-green-s) 54%;
+  --type-green-500-foreground: var(--type-green-h) 30% 93%;
+  --type-green-600: var(--type-green-h) var(--type-green-s) 43%;
+  --type-green-600-foreground: var(--type-green-h) 30% 93%;
+  --type-green-700: var(--type-green-h) var(--type-green-s) 33%;
+  --type-green-700-foreground: var(--type-green-h) 30% 93%;
+  --type-green-800: var(--type-green-h) var(--type-green-s) 24%;
+  --type-green-800-foreground: var(--type-green-h) 30% 93%;
+  --type-green-900: var(--type-green-h) var(--type-green-s) 16%;
+  --type-green-900-foreground: var(--type-green-h) 30% 93%;
+
+  /* ── teal ────────────────────────────────────────────────────────── */
+  --type-teal-100: var(--type-teal-h) var(--type-teal-s) 95%;
+  --type-teal-100-foreground: var(--type-teal-h) var(--type-teal-s) 20%;
+  --type-teal-200: var(--type-teal-h) var(--type-teal-s) 88%;
+  --type-teal-200-foreground: var(--type-teal-h) var(--type-teal-s) 20%;
+  --type-teal-300: var(--type-teal-h) var(--type-teal-s) 78%;
+  --type-teal-300-foreground: var(--type-teal-h) var(--type-teal-s) 20%;
+  --type-teal-400: var(--type-teal-h) var(--type-teal-s) 66%;
+  --type-teal-400-foreground: var(--type-teal-h) var(--type-teal-s) 20%;
+  --type-teal-500: var(--type-teal-h) var(--type-teal-s) 54%;
+  --type-teal-500-foreground: var(--type-teal-h) 30% 93%;
+  --type-teal-600: var(--type-teal-h) var(--type-teal-s) 43%;
+  --type-teal-600-foreground: var(--type-teal-h) 30% 93%;
+  --type-teal-700: var(--type-teal-h) var(--type-teal-s) 33%;
+  --type-teal-700-foreground: var(--type-teal-h) 30% 93%;
+  --type-teal-800: var(--type-teal-h) var(--type-teal-s) 24%;
+  --type-teal-800-foreground: var(--type-teal-h) 30% 93%;
+  --type-teal-900: var(--type-teal-h) var(--type-teal-s) 16%;
+  --type-teal-900-foreground: var(--type-teal-h) 30% 93%;
+
+  /* ── cyan ────────────────────────────────────────────────────────── */
+  --type-cyan-100: var(--type-cyan-h) var(--type-cyan-s) 95%;
+  --type-cyan-100-foreground: var(--type-cyan-h) var(--type-cyan-s) 20%;
+  --type-cyan-200: var(--type-cyan-h) var(--type-cyan-s) 88%;
+  --type-cyan-200-foreground: var(--type-cyan-h) var(--type-cyan-s) 20%;
+  --type-cyan-300: var(--type-cyan-h) var(--type-cyan-s) 78%;
+  --type-cyan-300-foreground: var(--type-cyan-h) var(--type-cyan-s) 20%;
+  --type-cyan-400: var(--type-cyan-h) var(--type-cyan-s) 66%;
+  --type-cyan-400-foreground: var(--type-cyan-h) var(--type-cyan-s) 20%;
+  --type-cyan-500: var(--type-cyan-h) var(--type-cyan-s) 54%;
+  --type-cyan-500-foreground: var(--type-cyan-h) 30% 93%;
+  --type-cyan-600: var(--type-cyan-h) var(--type-cyan-s) 43%;
+  --type-cyan-600-foreground: var(--type-cyan-h) 30% 93%;
+  --type-cyan-700: var(--type-cyan-h) var(--type-cyan-s) 33%;
+  --type-cyan-700-foreground: var(--type-cyan-h) 30% 93%;
+  --type-cyan-800: var(--type-cyan-h) var(--type-cyan-s) 24%;
+  --type-cyan-800-foreground: var(--type-cyan-h) 30% 93%;
+  --type-cyan-900: var(--type-cyan-h) var(--type-cyan-s) 16%;
+  --type-cyan-900-foreground: var(--type-cyan-h) 30% 93%;
+
+  /* ── blue ────────────────────────────────────────────────────────── */
+  --type-blue-100: var(--type-blue-h) var(--type-blue-s) 95%;
+  --type-blue-100-foreground: var(--type-blue-h) var(--type-blue-s) 20%;
+  --type-blue-200: var(--type-blue-h) var(--type-blue-s) 88%;
+  --type-blue-200-foreground: var(--type-blue-h) var(--type-blue-s) 20%;
+  --type-blue-300: var(--type-blue-h) var(--type-blue-s) 78%;
+  --type-blue-300-foreground: var(--type-blue-h) var(--type-blue-s) 20%;
+  --type-blue-400: var(--type-blue-h) var(--type-blue-s) 66%;
+  --type-blue-400-foreground: var(--type-blue-h) var(--type-blue-s) 20%;
+  --type-blue-500: var(--type-blue-h) var(--type-blue-s) 54%;
+  --type-blue-500-foreground: var(--type-blue-h) 30% 93%;
+  --type-blue-600: var(--type-blue-h) var(--type-blue-s) 43%;
+  --type-blue-600-foreground: var(--type-blue-h) 30% 93%;
+  --type-blue-700: var(--type-blue-h) var(--type-blue-s) 33%;
+  --type-blue-700-foreground: var(--type-blue-h) 30% 93%;
+  --type-blue-800: var(--type-blue-h) var(--type-blue-s) 24%;
+  --type-blue-800-foreground: var(--type-blue-h) 30% 93%;
+  --type-blue-900: var(--type-blue-h) var(--type-blue-s) 16%;
+  --type-blue-900-foreground: var(--type-blue-h) 30% 93%;
+
+  /* ── violet ──────────────────────────────────────────────────────── */
+  --type-violet-100: var(--type-violet-h) var(--type-violet-s) 95%;
+  --type-violet-100-foreground: var(--type-violet-h) var(--type-violet-s) 20%;
+  --type-violet-200: var(--type-violet-h) var(--type-violet-s) 88%;
+  --type-violet-200-foreground: var(--type-violet-h) var(--type-violet-s) 20%;
+  --type-violet-300: var(--type-violet-h) var(--type-violet-s) 78%;
+  --type-violet-300-foreground: var(--type-violet-h) var(--type-violet-s) 20%;
+  --type-violet-400: var(--type-violet-h) var(--type-violet-s) 66%;
+  --type-violet-400-foreground: var(--type-violet-h) var(--type-violet-s) 20%;
+  --type-violet-500: var(--type-violet-h) var(--type-violet-s) 54%;
+  --type-violet-500-foreground: var(--type-violet-h) 30% 93%;
+  --type-violet-600: var(--type-violet-h) var(--type-violet-s) 43%;
+  --type-violet-600-foreground: var(--type-violet-h) 30% 93%;
+  --type-violet-700: var(--type-violet-h) var(--type-violet-s) 33%;
+  --type-violet-700-foreground: var(--type-violet-h) 30% 93%;
+  --type-violet-800: var(--type-violet-h) var(--type-violet-s) 24%;
+  --type-violet-800-foreground: var(--type-violet-h) 30% 93%;
+  --type-violet-900: var(--type-violet-h) var(--type-violet-s) 16%;
+  --type-violet-900-foreground: var(--type-violet-h) 30% 93%;
+
+  /* ── pink ────────────────────────────────────────────────────────── */
+  --type-pink-100: var(--type-pink-h) var(--type-pink-s) 95%;
+  --type-pink-100-foreground: var(--type-pink-h) var(--type-pink-s) 20%;
+  --type-pink-200: var(--type-pink-h) var(--type-pink-s) 88%;
+  --type-pink-200-foreground: var(--type-pink-h) var(--type-pink-s) 20%;
+  --type-pink-300: var(--type-pink-h) var(--type-pink-s) 78%;
+  --type-pink-300-foreground: var(--type-pink-h) var(--type-pink-s) 20%;
+  --type-pink-400: var(--type-pink-h) var(--type-pink-s) 66%;
+  --type-pink-400-foreground: var(--type-pink-h) var(--type-pink-s) 20%;
+  --type-pink-500: var(--type-pink-h) var(--type-pink-s) 54%;
+  --type-pink-500-foreground: var(--type-pink-h) 30% 93%;
+  --type-pink-600: var(--type-pink-h) var(--type-pink-s) 43%;
+  --type-pink-600-foreground: var(--type-pink-h) 30% 93%;
+  --type-pink-700: var(--type-pink-h) var(--type-pink-s) 33%;
+  --type-pink-700-foreground: var(--type-pink-h) 30% 93%;
+  --type-pink-800: var(--type-pink-h) var(--type-pink-s) 24%;
+  --type-pink-800-foreground: var(--type-pink-h) 30% 93%;
+  --type-pink-900: var(--type-pink-h) var(--type-pink-s) 16%;
+  --type-pink-900-foreground: var(--type-pink-h) 30% 93%;
+
+  /* ── gray ────────────────────────────────────────────────────────── */
+  --type-gray-100: var(--type-gray-h) var(--type-gray-s) 95%;
+  --type-gray-100-foreground: var(--type-gray-h) var(--type-gray-s) 20%;
+  --type-gray-200: var(--type-gray-h) var(--type-gray-s) 88%;
+  --type-gray-200-foreground: var(--type-gray-h) var(--type-gray-s) 20%;
+  --type-gray-300: var(--type-gray-h) var(--type-gray-s) 78%;
+  --type-gray-300-foreground: var(--type-gray-h) var(--type-gray-s) 20%;
+  --type-gray-400: var(--type-gray-h) var(--type-gray-s) 66%;
+  --type-gray-400-foreground: var(--type-gray-h) var(--type-gray-s) 20%;
+  --type-gray-500: var(--type-gray-h) var(--type-gray-s) 54%;
+  --type-gray-500-foreground: var(--type-gray-h) 8% 93%;
+  --type-gray-600: var(--type-gray-h) var(--type-gray-s) 43%;
+  --type-gray-600-foreground: var(--type-gray-h) 8% 93%;
+  --type-gray-700: var(--type-gray-h) var(--type-gray-s) 33%;
+  --type-gray-700-foreground: var(--type-gray-h) 8% 93%;
+  --type-gray-800: var(--type-gray-h) var(--type-gray-s) 24%;
+  --type-gray-800-foreground: var(--type-gray-h) 8% 93%;
+  --type-gray-900: var(--type-gray-h) var(--type-gray-s) 16%;
+  --type-gray-900-foreground: var(--type-gray-h) 8% 93%;
 }
 
 .dark {
   --tint: 0.2;
   --tint-border: 0.5;
   --glow: 0.55;
-  --type-red-1: 356 100% 68%;
-  --type-red-1-foreground: 356 100% 84%;
-  --type-red-2: 346 85% 56%;
-  --type-red-2-foreground: 346 100% 84%;
-  --type-orange-1: 22 100% 62%;
-  --type-orange-1-foreground: 22 100% 84%;
-  --type-orange-2: 14 90% 56%;
-  --type-orange-2-foreground: 14 100% 84%;
-  --type-amber-1: 42 100% 56%;
-  --type-amber-1-foreground: 42 100% 84%;
-  --type-amber-2: 34 95% 51%;
-  --type-amber-2-foreground: 34 100% 84%;
-  --type-green-1: 142 80% 51%;
-  --type-green-1-foreground: 142 100% 84%;
-  --type-green-2: 156 85% 42%;
-  --type-green-2-foreground: 156 100% 84%;
-  --type-teal-1: 170 90% 48%;
-  --type-teal-1-foreground: 170 100% 84%;
-  --type-teal-2: 180 90% 40%;
-  --type-teal-2-foreground: 180 100% 84%;
-  --type-cyan-1: 190 100% 56%;
-  --type-cyan-1-foreground: 190 100% 84%;
-  --type-cyan-2: 200 95% 50%;
-  --type-cyan-2-foreground: 200 100% 84%;
-  --type-blue-1: 215 100% 68%;
-  --type-blue-1-foreground: 215 100% 84%;
-  --type-blue-2: 228 90% 62%;
-  --type-blue-2-foreground: 228 100% 84%;
-  --type-violet-1: 265 100% 74%;
-  --type-violet-1-foreground: 265 100% 84%;
-  --type-violet-2: 278 85% 62%;
-  --type-violet-2-foreground: 278 100% 84%;
-  --type-pink-1: 325 100% 70%;
-  --type-pink-1-foreground: 325 100% 84%;
-  --type-pink-2: 338 90% 62%;
-  --type-pink-2-foreground: 338 100% 84%;
-  --type-gray-1: 220 14% 64%;
-  --type-gray-1-foreground: 220 15% 84%;
-  --type-gray-2: 222 12% 48%;
-  --type-gray-2-foreground: 222 15% 84%;
+
+  /*
+   * Dark theme: same hue/saturation bases, lightness steps shifted up ~8% so
+   * shades stay visible on dark surfaces. 100 is still the lightest (most washed out),
+   * 900 the darkest (nearly black-tinted hue).
+   * Foreground flips at the same boundary (500): 100–400 dark text, 500–900 light text.
+   */
+
+  /* text-on-tint: lighter than light theme since dark tints are darker surfaces */
+  --type-red-text: var(--type-red-h) var(--type-red-s) 82%;
+  --type-orange-text: var(--type-orange-h) var(--type-orange-s) 82%;
+  --type-amber-text: var(--type-amber-h) var(--type-amber-s) 82%;
+  --type-green-text: var(--type-green-h) var(--type-green-s) 82%;
+  --type-teal-text: var(--type-teal-h) var(--type-teal-s) 82%;
+  --type-cyan-text: var(--type-cyan-h) var(--type-cyan-s) 82%;
+  --type-blue-text: var(--type-blue-h) var(--type-blue-s) 82%;
+  --type-violet-text: var(--type-violet-h) var(--type-violet-s) 82%;
+  --type-pink-text: var(--type-pink-h) var(--type-pink-s) 82%;
+  --type-gray-text: var(--type-gray-h) 20% 78%;
+
+  /* ── red ─────────────────────────────────────────────────────────── */
+  --type-red-100: var(--type-red-h) var(--type-red-s) 90%;
+  --type-red-100-foreground: var(--type-red-h) var(--type-red-s) 20%;
+  --type-red-200: var(--type-red-h) var(--type-red-s) 82%;
+  --type-red-200-foreground: var(--type-red-h) var(--type-red-s) 20%;
+  --type-red-300: var(--type-red-h) var(--type-red-s) 72%;
+  --type-red-300-foreground: var(--type-red-h) var(--type-red-s) 20%;
+  --type-red-400: var(--type-red-h) var(--type-red-s) 62%;
+  --type-red-400-foreground: var(--type-red-h) var(--type-red-s) 20%;
+  --type-red-500: var(--type-red-h) var(--type-red-s) 52%;
+  --type-red-500-foreground: var(--type-red-h) 30% 93%;
+  --type-red-600: var(--type-red-h) var(--type-red-s) 42%;
+  --type-red-600-foreground: var(--type-red-h) 30% 93%;
+  --type-red-700: var(--type-red-h) var(--type-red-s) 32%;
+  --type-red-700-foreground: var(--type-red-h) 30% 93%;
+  --type-red-800: var(--type-red-h) var(--type-red-s) 23%;
+  --type-red-800-foreground: var(--type-red-h) 30% 93%;
+  --type-red-900: var(--type-red-h) var(--type-red-s) 15%;
+  --type-red-900-foreground: var(--type-red-h) 30% 93%;
+
+  /* ── orange ──────────────────────────────────────────────────────── */
+  --type-orange-100: var(--type-orange-h) var(--type-orange-s) 90%;
+  --type-orange-100-foreground: var(--type-orange-h) var(--type-orange-s) 20%;
+  --type-orange-200: var(--type-orange-h) var(--type-orange-s) 82%;
+  --type-orange-200-foreground: var(--type-orange-h) var(--type-orange-s) 20%;
+  --type-orange-300: var(--type-orange-h) var(--type-orange-s) 72%;
+  --type-orange-300-foreground: var(--type-orange-h) var(--type-orange-s) 20%;
+  --type-orange-400: var(--type-orange-h) var(--type-orange-s) 62%;
+  --type-orange-400-foreground: var(--type-orange-h) var(--type-orange-s) 20%;
+  --type-orange-500: var(--type-orange-h) var(--type-orange-s) 52%;
+  --type-orange-500-foreground: var(--type-orange-h) 30% 93%;
+  --type-orange-600: var(--type-orange-h) var(--type-orange-s) 42%;
+  --type-orange-600-foreground: var(--type-orange-h) 30% 93%;
+  --type-orange-700: var(--type-orange-h) var(--type-orange-s) 32%;
+  --type-orange-700-foreground: var(--type-orange-h) 30% 93%;
+  --type-orange-800: var(--type-orange-h) var(--type-orange-s) 23%;
+  --type-orange-800-foreground: var(--type-orange-h) 30% 93%;
+  --type-orange-900: var(--type-orange-h) var(--type-orange-s) 15%;
+  --type-orange-900-foreground: var(--type-orange-h) 30% 93%;
+
+  /* ── amber ───────────────────────────────────────────────────────── */
+  --type-amber-100: var(--type-amber-h) var(--type-amber-s) 90%;
+  --type-amber-100-foreground: var(--type-amber-h) var(--type-amber-s) 20%;
+  --type-amber-200: var(--type-amber-h) var(--type-amber-s) 82%;
+  --type-amber-200-foreground: var(--type-amber-h) var(--type-amber-s) 20%;
+  --type-amber-300: var(--type-amber-h) var(--type-amber-s) 72%;
+  --type-amber-300-foreground: var(--type-amber-h) var(--type-amber-s) 20%;
+  --type-amber-400: var(--type-amber-h) var(--type-amber-s) 62%;
+  --type-amber-400-foreground: var(--type-amber-h) var(--type-amber-s) 20%;
+  --type-amber-500: var(--type-amber-h) var(--type-amber-s) 52%;
+  --type-amber-500-foreground: var(--type-amber-h) 30% 93%;
+  --type-amber-600: var(--type-amber-h) var(--type-amber-s) 42%;
+  --type-amber-600-foreground: var(--type-amber-h) 30% 93%;
+  --type-amber-700: var(--type-amber-h) var(--type-amber-s) 32%;
+  --type-amber-700-foreground: var(--type-amber-h) 30% 93%;
+  --type-amber-800: var(--type-amber-h) var(--type-amber-s) 23%;
+  --type-amber-800-foreground: var(--type-amber-h) 30% 93%;
+  --type-amber-900: var(--type-amber-h) var(--type-amber-s) 15%;
+  --type-amber-900-foreground: var(--type-amber-h) 30% 93%;
+
+  /* ── green ───────────────────────────────────────────────────────── */
+  --type-green-100: var(--type-green-h) var(--type-green-s) 90%;
+  --type-green-100-foreground: var(--type-green-h) var(--type-green-s) 20%;
+  --type-green-200: var(--type-green-h) var(--type-green-s) 82%;
+  --type-green-200-foreground: var(--type-green-h) var(--type-green-s) 20%;
+  --type-green-300: var(--type-green-h) var(--type-green-s) 72%;
+  --type-green-300-foreground: var(--type-green-h) var(--type-green-s) 20%;
+  --type-green-400: var(--type-green-h) var(--type-green-s) 62%;
+  --type-green-400-foreground: var(--type-green-h) var(--type-green-s) 20%;
+  --type-green-500: var(--type-green-h) var(--type-green-s) 52%;
+  --type-green-500-foreground: var(--type-green-h) 30% 93%;
+  --type-green-600: var(--type-green-h) var(--type-green-s) 42%;
+  --type-green-600-foreground: var(--type-green-h) 30% 93%;
+  --type-green-700: var(--type-green-h) var(--type-green-s) 32%;
+  --type-green-700-foreground: var(--type-green-h) 30% 93%;
+  --type-green-800: var(--type-green-h) var(--type-green-s) 23%;
+  --type-green-800-foreground: var(--type-green-h) 30% 93%;
+  --type-green-900: var(--type-green-h) var(--type-green-s) 15%;
+  --type-green-900-foreground: var(--type-green-h) 30% 93%;
+
+  /* ── teal ────────────────────────────────────────────────────────── */
+  --type-teal-100: var(--type-teal-h) var(--type-teal-s) 90%;
+  --type-teal-100-foreground: var(--type-teal-h) var(--type-teal-s) 20%;
+  --type-teal-200: var(--type-teal-h) var(--type-teal-s) 82%;
+  --type-teal-200-foreground: var(--type-teal-h) var(--type-teal-s) 20%;
+  --type-teal-300: var(--type-teal-h) var(--type-teal-s) 72%;
+  --type-teal-300-foreground: var(--type-teal-h) var(--type-teal-s) 20%;
+  --type-teal-400: var(--type-teal-h) var(--type-teal-s) 62%;
+  --type-teal-400-foreground: var(--type-teal-h) var(--type-teal-s) 20%;
+  --type-teal-500: var(--type-teal-h) var(--type-teal-s) 52%;
+  --type-teal-500-foreground: var(--type-teal-h) 30% 93%;
+  --type-teal-600: var(--type-teal-h) var(--type-teal-s) 42%;
+  --type-teal-600-foreground: var(--type-teal-h) 30% 93%;
+  --type-teal-700: var(--type-teal-h) var(--type-teal-s) 32%;
+  --type-teal-700-foreground: var(--type-teal-h) 30% 93%;
+  --type-teal-800: var(--type-teal-h) var(--type-teal-s) 23%;
+  --type-teal-800-foreground: var(--type-teal-h) 30% 93%;
+  --type-teal-900: var(--type-teal-h) var(--type-teal-s) 15%;
+  --type-teal-900-foreground: var(--type-teal-h) 30% 93%;
+
+  /* ── cyan ────────────────────────────────────────────────────────── */
+  --type-cyan-100: var(--type-cyan-h) var(--type-cyan-s) 90%;
+  --type-cyan-100-foreground: var(--type-cyan-h) var(--type-cyan-s) 20%;
+  --type-cyan-200: var(--type-cyan-h) var(--type-cyan-s) 82%;
+  --type-cyan-200-foreground: var(--type-cyan-h) var(--type-cyan-s) 20%;
+  --type-cyan-300: var(--type-cyan-h) var(--type-cyan-s) 72%;
+  --type-cyan-300-foreground: var(--type-cyan-h) var(--type-cyan-s) 20%;
+  --type-cyan-400: var(--type-cyan-h) var(--type-cyan-s) 62%;
+  --type-cyan-400-foreground: var(--type-cyan-h) var(--type-cyan-s) 20%;
+  --type-cyan-500: var(--type-cyan-h) var(--type-cyan-s) 52%;
+  --type-cyan-500-foreground: var(--type-cyan-h) 30% 93%;
+  --type-cyan-600: var(--type-cyan-h) var(--type-cyan-s) 42%;
+  --type-cyan-600-foreground: var(--type-cyan-h) 30% 93%;
+  --type-cyan-700: var(--type-cyan-h) var(--type-cyan-s) 32%;
+  --type-cyan-700-foreground: var(--type-cyan-h) 30% 93%;
+  --type-cyan-800: var(--type-cyan-h) var(--type-cyan-s) 23%;
+  --type-cyan-800-foreground: var(--type-cyan-h) 30% 93%;
+  --type-cyan-900: var(--type-cyan-h) var(--type-cyan-s) 15%;
+  --type-cyan-900-foreground: var(--type-cyan-h) 30% 93%;
+
+  /* ── blue ────────────────────────────────────────────────────────── */
+  --type-blue-100: var(--type-blue-h) var(--type-blue-s) 90%;
+  --type-blue-100-foreground: var(--type-blue-h) var(--type-blue-s) 20%;
+  --type-blue-200: var(--type-blue-h) var(--type-blue-s) 82%;
+  --type-blue-200-foreground: var(--type-blue-h) var(--type-blue-s) 20%;
+  --type-blue-300: var(--type-blue-h) var(--type-blue-s) 72%;
+  --type-blue-300-foreground: var(--type-blue-h) var(--type-blue-s) 20%;
+  --type-blue-400: var(--type-blue-h) var(--type-blue-s) 62%;
+  --type-blue-400-foreground: var(--type-blue-h) var(--type-blue-s) 20%;
+  --type-blue-500: var(--type-blue-h) var(--type-blue-s) 52%;
+  --type-blue-500-foreground: var(--type-blue-h) 30% 93%;
+  --type-blue-600: var(--type-blue-h) var(--type-blue-s) 42%;
+  --type-blue-600-foreground: var(--type-blue-h) 30% 93%;
+  --type-blue-700: var(--type-blue-h) var(--type-blue-s) 32%;
+  --type-blue-700-foreground: var(--type-blue-h) 30% 93%;
+  --type-blue-800: var(--type-blue-h) var(--type-blue-s) 23%;
+  --type-blue-800-foreground: var(--type-blue-h) 30% 93%;
+  --type-blue-900: var(--type-blue-h) var(--type-blue-s) 15%;
+  --type-blue-900-foreground: var(--type-blue-h) 30% 93%;
+
+  /* ── violet ──────────────────────────────────────────────────────── */
+  --type-violet-100: var(--type-violet-h) var(--type-violet-s) 90%;
+  --type-violet-100-foreground: var(--type-violet-h) var(--type-violet-s) 20%;
+  --type-violet-200: var(--type-violet-h) var(--type-violet-s) 82%;
+  --type-violet-200-foreground: var(--type-violet-h) var(--type-violet-s) 20%;
+  --type-violet-300: var(--type-violet-h) var(--type-violet-s) 72%;
+  --type-violet-300-foreground: var(--type-violet-h) var(--type-violet-s) 20%;
+  --type-violet-400: var(--type-violet-h) var(--type-violet-s) 62%;
+  --type-violet-400-foreground: var(--type-violet-h) var(--type-violet-s) 20%;
+  --type-violet-500: var(--type-violet-h) var(--type-violet-s) 52%;
+  --type-violet-500-foreground: var(--type-violet-h) 30% 93%;
+  --type-violet-600: var(--type-violet-h) var(--type-violet-s) 42%;
+  --type-violet-600-foreground: var(--type-violet-h) 30% 93%;
+  --type-violet-700: var(--type-violet-h) var(--type-violet-s) 32%;
+  --type-violet-700-foreground: var(--type-violet-h) 30% 93%;
+  --type-violet-800: var(--type-violet-h) var(--type-violet-s) 23%;
+  --type-violet-800-foreground: var(--type-violet-h) 30% 93%;
+  --type-violet-900: var(--type-violet-h) var(--type-violet-s) 15%;
+  --type-violet-900-foreground: var(--type-violet-h) 30% 93%;
+
+  /* ── pink ────────────────────────────────────────────────────────── */
+  --type-pink-100: var(--type-pink-h) var(--type-pink-s) 90%;
+  --type-pink-100-foreground: var(--type-pink-h) var(--type-pink-s) 20%;
+  --type-pink-200: var(--type-pink-h) var(--type-pink-s) 82%;
+  --type-pink-200-foreground: var(--type-pink-h) var(--type-pink-s) 20%;
+  --type-pink-300: var(--type-pink-h) var(--type-pink-s) 72%;
+  --type-pink-300-foreground: var(--type-pink-h) var(--type-pink-s) 20%;
+  --type-pink-400: var(--type-pink-h) var(--type-pink-s) 62%;
+  --type-pink-400-foreground: var(--type-pink-h) var(--type-pink-s) 20%;
+  --type-pink-500: var(--type-pink-h) var(--type-pink-s) 52%;
+  --type-pink-500-foreground: var(--type-pink-h) 30% 93%;
+  --type-pink-600: var(--type-pink-h) var(--type-pink-s) 42%;
+  --type-pink-600-foreground: var(--type-pink-h) 30% 93%;
+  --type-pink-700: var(--type-pink-h) var(--type-pink-s) 32%;
+  --type-pink-700-foreground: var(--type-pink-h) 30% 93%;
+  --type-pink-800: var(--type-pink-h) var(--type-pink-s) 23%;
+  --type-pink-800-foreground: var(--type-pink-h) 30% 93%;
+  --type-pink-900: var(--type-pink-h) var(--type-pink-s) 15%;
+  --type-pink-900-foreground: var(--type-pink-h) 30% 93%;
+
+  /* ── gray ────────────────────────────────────────────────────────── */
+  --type-gray-100: var(--type-gray-h) var(--type-gray-s) 90%;
+  --type-gray-100-foreground: var(--type-gray-h) var(--type-gray-s) 20%;
+  --type-gray-200: var(--type-gray-h) var(--type-gray-s) 82%;
+  --type-gray-200-foreground: var(--type-gray-h) var(--type-gray-s) 20%;
+  --type-gray-300: var(--type-gray-h) var(--type-gray-s) 72%;
+  --type-gray-300-foreground: var(--type-gray-h) var(--type-gray-s) 20%;
+  --type-gray-400: var(--type-gray-h) var(--type-gray-s) 62%;
+  --type-gray-400-foreground: var(--type-gray-h) var(--type-gray-s) 20%;
+  --type-gray-500: var(--type-gray-h) var(--type-gray-s) 52%;
+  --type-gray-500-foreground: var(--type-gray-h) 8% 93%;
+  --type-gray-600: var(--type-gray-h) var(--type-gray-s) 42%;
+  --type-gray-600-foreground: var(--type-gray-h) 8% 93%;
+  --type-gray-700: var(--type-gray-h) var(--type-gray-s) 32%;
+  --type-gray-700-foreground: var(--type-gray-h) 8% 93%;
+  --type-gray-800: var(--type-gray-h) var(--type-gray-s) 23%;
+  --type-gray-800-foreground: var(--type-gray-h) 8% 93%;
+  --type-gray-900: var(--type-gray-h) var(--type-gray-s) 15%;
+  --type-gray-900-foreground: var(--type-gray-h) 8% 93%;
 }

@@ -130,26 +130,68 @@ export function MenuItem({
   );
 }
 
-/** Palette token picker: one row per shade, one column per hue. */
+/** Two-step palette picker: hue row → shade popover on click. */
 export const ColorPicker = memo(function ColorPicker({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+  const [openHue, setOpenHue] = useState<string | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const selectedHue = value.includes("-") ? value.slice(0, value.lastIndexOf("-")) : "";
+
+  // Close popover on outside click or Escape.
+  useEffect(() => {
+    if (!openHue) return;
+    const onDown = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpenHue(null);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenHue(null); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [openHue]);
+
   return (
-    <div className="swatches" role="group" aria-label="Color">
-      {TYPE_SHADES.flatMap((shade) =>
-        TYPE_HUES.map((hue) => {
-          const token = `${hue}-${shade}`;
+    <div className="color-picker" ref={wrap} role="group" aria-label="Color">
+      {/* Hue row — shows selected shade for the active hue, 500 for all others */}
+      <div className="swatches">
+        {TYPE_HUES.map((hue) => {
+          const isSelected = selectedHue === hue;
+          const representative = isSelected ? value : `${hue}-500`;
           return (
             <button
-              key={token}
+              key={hue}
               type="button"
               className="swatch"
-              style={{ "--sw": `var(--type-${token})` } as React.CSSProperties}
-              title={token}
-              aria-label={token}
-              aria-pressed={value === token}
-              onClick={() => onChange(token)}
+              style={{ "--sw": `var(--type-${representative})` } as React.CSSProperties}
+              title={hue}
+              aria-label={hue}
+              aria-pressed={isSelected}
+              aria-expanded={openHue === hue}
+              onClick={() => setOpenHue((h) => h === hue ? null : hue)}
             />
           );
-        }),
+        })}
+      </div>
+      {/* Shade popover */}
+      {openHue && (
+        <div className="shade-popover" role="group" aria-label={`${openHue} shades`}>
+          {TYPE_SHADES.map((shade) => {
+            const token = `${openHue}-${shade}`;
+            return (
+              <button
+                key={shade}
+                type="button"
+                className="swatch shade-swatch"
+                style={{ "--sw": `var(--type-${token})` } as React.CSSProperties}
+                title={token}
+                aria-label={token}
+                aria-pressed={value === token}
+                onClick={() => { onChange(token); setOpenHue(null); }}
+              />
+            );
+          })}
+        </div>
       )}
     </div>
   );

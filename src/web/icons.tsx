@@ -18,11 +18,15 @@ export const LucideByName = memo(function LucideByName({ name, size = 18 }: { na
 });
 
 /** Palette token to use for a type color. Unknown colors (e.g. a hand-edited file) fall back to gray. */
-export const tokenOf = (color: string) => (isTypeColor(color) ? color : "gray-1");
+export const tokenOf = (color: string) => (isTypeColor(color) ? color : "gray-500");
 
 /** Sets --c (vivid base) and --c-fg (text on a tint of it) for everything below the element. */
-export const colorVars = (color: string): CSSProperties =>
-  ({ "--c": `var(--type-${tokenOf(color)})`, "--c-fg": `var(--type-${tokenOf(color)}-foreground)` }) as CSSProperties;
+export const colorVars = (color: string): CSSProperties => {
+  const token = tokenOf(color);
+  // Hue is everything before the last dash: "blue-500" → "blue", "gray-500" → "gray".
+  const hue = token.slice(0, token.lastIndexOf("-"));
+  return { "--c": `var(--type-${token})`, "--c-fg": `var(--type-${hue}-text)` } as CSSProperties;
+};
 
 /** A type's icon on a tint of its color: same hue for background, border and glyph. */
 export const TypeBadge = memo(function TypeBadge({ color, icon, size = 36 }: { color: string; icon: string; size?: number }) {

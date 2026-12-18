@@ -1,6 +1,6 @@
 {
   "name": "Entity",
-  "color": "blue-2",
+  "color": "blue-500",
   "icon": "Box",
   "category": "Backend"
 }
