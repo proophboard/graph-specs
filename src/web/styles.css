@@ -250,6 +250,11 @@ button { cursor: pointer; }
   position: relative; display: grid; grid-template-columns: minmax(190px, 1fr) minmax(220px, 300px) minmax(190px, 1fr);
   column-gap: clamp(72px, 8vw, 120px); align-items: center; min-height: 100%; padding: 40px 32px;
 }
+/* When brackets are visible, add horizontal padding so they don't overlap the nodes. */
+.graph[data-brackets] {
+  padding-left: 142px;
+  padding-right: 142px;
+}
 .graph .col { display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 1; }
 .graph .col.in { align-items: flex-end; }
 .graph .col.out { align-items: flex-start; }
@@ -263,8 +268,8 @@ button { cursor: pointer; }
 .node { --c: var(--type-gray-1); border-color: hsl(var(--c) / 0.4); }
 button.node:hover { transform: translateY(-2px); border-color: hsl(var(--c) / 0.9); box-shadow: var(--shadow-lift), 0 0 22px -2px hsl(var(--c) / var(--glow)); }
 .node { box-shadow: var(--shadow-card), 0 2px 12px -4px hsl(var(--c) / calc(var(--glow) * 0.55)); }
-.node .text { min-width: 0; }
-.node .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node .text { min-width: 0; flex: 1; }
+.node .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .node .text > .chip { margin-top: 3px; }
 .node.focus {
   max-width: 300px; padding: 20px; border-width: 2px; border-color: hsl(var(--c)); position: relative; z-index: 1;
@@ -415,4 +420,21 @@ dialog p { margin: 0; line-height: 1.5; }
 .node[data-graph-cursor="true"] {
   background: linear-gradient(160deg, hsl(var(--c) / 0.14) 0%, transparent 55%), hsl(var(--card));
   box-shadow: 0 0 0 5px hsl(var(--c) / 0.14), 0 0 32px -4px hsl(var(--c) / var(--glow)), var(--shadow-lift);
+}
+
+/* Category brackets in the graph SVG */
+.category-bracket path {
+  fill: none;
+  stroke: hsl(var(--muted-foreground) / 0.3);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.category-bracket text {
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  fill: hsl(var(--muted-foreground) / 0.5);
 }

@@ -18,6 +18,18 @@ interface EdgeShape {
   x2: number;
 }
 
+interface BracketShape {
+  key: string;
+  /** SVG path for the bracket line. */
+  d: string;
+  /** Label position. */
+  lx: number;
+  ly: number;
+  /** "in" column brackets extend left; "out" extend right. */
+  side: "in" | "out";
+  label: string;
+}
+
 /**
  * Focused artifact in the middle, incoming relationships on the left (arrows point to the focus), outgoing on the
  * right (arrows point away from it). Labels sit on the edges. Edges are measured from the rendered nodes.
@@ -33,12 +45,14 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   onEditRequest?: (slug: string) => void;
 }) {
   const { bySlug, typeFor } = useData();
-  const model = buildGraph(focus, bySlug);
+  const model = buildGraph(focus, bySlug, typeFor);
   // Keyboard cursor: col = "in" | "focus" | "out", row = index within the col.
   const [cursor, setCursor] = useState<{ col: "in" | "focus" | "out"; row: number } | null>(null);
   const graphRef = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<EdgeShape[]>([]);
+  const [brackets, setBrackets] = useState<BracketShape[]>([]);
+  const [showBrackets, setShowBrackets] = useState(false);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
 
   // Flat ordered list: all incoming nodes, then the focus, then outgoing. Used for arrow nav.
@@ -195,6 +209,88 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         });
       });
       setEdges(out);
+
+      // Suppress brackets when the graph is too narrow — they'd overflow into the nodes.
+      const BRACKET_MIN_WIDTH = 1200;
+      if (box.width < BRACKET_MIN_WIDTH) {
+        setBrackets([]);
+        setShowBrackets(false);
+        return;
+      }
+      setShowBrackets(true);
+
+      // Compute category brackets.
+      // For each column, group the rendered nodes by category and draw a bracket spanning each group.
+      const newBrackets: BracketShape[] = [];
+      const LEAD = 14;  // diagonal lead-out distance (px)
+      const ARM = 32;   // horizontal arm length beyond the column edge (px)
+      const PAD = 6;    // vertical padding inside the bracket above/below the first/last node
+
+      for (const side of ["in", "out"] as const) {
+        const colEl = el.querySelector<HTMLElement>(`.col.${side}`);
+        if (!colEl) continue;
+
+        // Collect nodes with their category, in DOM order (which matches the sorted model order).
+        const nodeEls = Array.from(colEl.querySelectorAll<HTMLElement>("[data-edge]"));
+        if (nodeEls.length === 0) continue;
+
+        // Group consecutive nodes by category.
+        type Group = { category: string; nodes: HTMLElement[] };
+        const groups: Group[] = [];
+        for (const nodeEl of nodeEls) {
+          const cat = nodeEl.dataset.category ?? "";
+          if (cat === "") continue; // skip uncategorised
+          const last = groups[groups.length - 1];
+          if (last && last.category === cat) {
+            last.nodes.push(nodeEl);
+          } else {
+            groups.push({ category: cat, nodes: [nodeEl] });
+          }
+        }
+
+        // Only draw brackets when there's more than one category, or the single category doesn't cover all nodes.
+        const categorisedCount = groups.reduce((s, g) => s + g.nodes.length, 0);
+        if (groups.length <= 1 && categorisedCount === nodeEls.length) continue;
+        if (groups.length === 0) continue;
+
+        for (const group of groups) {
+          const rects = group.nodes.map((n) => n.getBoundingClientRect());
+          const yTop = Math.min(...rects.map((r) => r.top)) - box.top - PAD;
+          const yBot = Math.max(...rects.map((r) => r.bottom)) - box.top + PAD;
+          const yMid = (yTop + yBot) / 2;
+
+          if (side === "in") {
+            // Bracket on the left: anchor at the left edge of nodes, arm extends further left.
+            const xAnchor = Math.min(...rects.map((r) => r.left)) - box.left;
+            const xOuter = xAnchor - ARM;
+            // Path: top-right corner → diagonal to top-left → straight down → diagonal to bottom-right → bottom-right corner
+            // Simplified as a square bracket: M top-anchor, diagonal to outer-top, vertical to outer-bottom, diagonal to bottom-anchor
+            const d = [
+              `M ${xAnchor} ${yTop}`,
+              `L ${xOuter + LEAD} ${yTop}`,
+              `L ${xOuter} ${yTop + LEAD}`,
+              `L ${xOuter} ${yBot - LEAD}`,
+              `L ${xOuter + LEAD} ${yBot}`,
+              `L ${xAnchor} ${yBot}`,
+            ].join(" ");
+            newBrackets.push({ key: `in|${group.category}`, d, lx: xOuter - 4, ly: yMid, side: "in", label: group.category });
+          } else {
+            // Bracket on the right: anchor at the right edge of nodes, arm extends further right.
+            const xAnchor = Math.max(...rects.map((r) => r.right)) - box.left;
+            const xOuter = xAnchor + ARM;
+            const d = [
+              `M ${xAnchor} ${yTop}`,
+              `L ${xOuter - LEAD} ${yTop}`,
+              `L ${xOuter} ${yTop + LEAD}`,
+              `L ${xOuter} ${yBot - LEAD}`,
+              `L ${xOuter - LEAD} ${yBot}`,
+              `L ${xAnchor} ${yBot}`,
+            ].join(" ");
+            newBrackets.push({ key: `out|${group.category}`, d, lx: xOuter + 4, ly: yMid, side: "out", label: group.category });
+          }
+        }
+      }
+      setBrackets(newBrackets);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -206,7 +302,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   const focusType = typeFor(focus.type);
 
   return (
-    <div className="graph" ref={(el) => { (root as React.MutableRefObject<HTMLDivElement | null>).current = el; (graphRef as React.MutableRefObject<HTMLDivElement | null>).current = el; }} tabIndex={-1} aria-label="Artifact graph">
+    <div className="graph" data-brackets={showBrackets ? "true" : undefined} ref={(el) => { (root as React.MutableRefObject<HTMLDivElement | null>).current = el; (graphRef as React.MutableRefObject<HTMLDivElement | null>).current = el; }} tabIndex={-1} aria-label="Artifact graph">
       <svg className="edges" width="100%" height="100%" aria-hidden>
         <defs>
           {edges.map((e, i) => (
@@ -221,6 +317,44 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
             </g>
           ))}
         </defs>
+        {showBrackets && brackets.map((b) => {
+          // Split label into at most two lines at a word boundary.
+          // 80px clip width at ~6px per char (11px bold uppercase) ≈ 13 chars per line.
+          const MAX_LINE = 13;
+          const words = b.label.split(" ");
+          let line1 = "";
+          let line2 = "";
+          for (const word of words) {
+            if (line1 === "") {
+              line1 = word;
+            } else if (line2 === "") {
+              const candidate = `${line1} ${word}`;
+              if (candidate.length <= MAX_LINE) {
+                line1 = candidate;
+              } else {
+                line2 = word;
+              }
+            } else {
+              line2 = `${line2} ${word}`;
+            }
+          }
+          const twoLines = line2 !== "";
+          const lineH = 13; // px between baselines
+          return (
+            <g key={b.key} className="category-bracket">
+              <path d={b.d} />
+              <text
+                x={b.lx}
+                y={b.ly - (twoLines ? lineH / 2 : 0)}
+                dominantBaseline="middle"
+                textAnchor={b.side === "in" ? "end" : "start"}
+              >
+                <tspan x={b.lx} dy="0">{line1}</tspan>
+                {twoLines && <tspan x={b.lx} dy={lineH}>{line2}</tspan>}
+              </text>
+            </g>
+          );
+        })}
         {edges.map((e, i) => (
           <path
             key={e.key}
@@ -250,7 +384,8 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         {model.incoming.length === 0 && <span className="none">No incoming relationships</span>}
         {model.incoming.map((n, i) => (
           <NeighborNode key={n.slug} side="incoming" neighbor={n} onFocus={onFocus}
-            selected={selectedSlug === n.slug} />
+            selected={selectedSlug === n.slug}
+            groupStart={i > 0 && n.category !== undefined && n.category !== model.incoming[i - 1]!.category} />
         ))}
       </div>
 
@@ -273,7 +408,8 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         {model.outgoing.length === 0 && <span className="none">No outgoing relationships</span>}
         {model.outgoing.map((n, i) => (
           <NeighborNode key={n.slug} side="outgoing" neighbor={n} onFocus={onFocus}
-            selected={selectedSlug === n.slug} />
+            selected={selectedSlug === n.slug}
+            groupStart={i > 0 && n.category !== undefined && n.category !== model.outgoing[i - 1]!.category} />
         ))}
       </div>
     </div>
@@ -285,21 +421,24 @@ function NeighborNode({
   neighbor,
   onFocus,
   selected = false,
+  groupStart = false,
 }: {
   side: "incoming" | "outgoing";
   neighbor: Neighbor;
   onFocus: (slug: string) => void;
   selected?: boolean;
+  groupStart?: boolean;
 }) {
   const { typeFor } = useData();
   const attrs = {
     "data-edge": `${side}|${neighbor.slug}`,
     "data-labels": neighbor.labels.join("\u0000"),
     "data-dangling": String(!neighbor.exists),
+    "data-category": neighbor.category ?? "",
   };
   if (!neighbor.exists || !neighbor.artifact) {
     return (
-      <div className="node missing" {...attrs} title="No artifact with this slug exists (dangling link)">
+      <div className="node missing" {...attrs} style={{ marginTop: groupStart ? 16 : undefined }} title="No artifact with this slug exists (dangling link)">
         <div className="text">
           <div className="n mono">{neighbor.slug}</div>
           <div className="t">Missing artifact</div>
@@ -315,7 +454,7 @@ function NeighborNode({
       {...attrs}
       data-color={type?.color ?? ""}
       data-graph-cursor={selected ? "true" : undefined}
-      style={colorVars(type?.color ?? "")}
+      style={{ ...colorVars(type?.color ?? ""), marginTop: groupStart ? 16 : undefined }}
       onClick={() => onFocus(neighbor.slug)}
     >
       <TypeBadge color={type?.color ?? ""} icon={type?.icon ?? "File"} size={32} />
