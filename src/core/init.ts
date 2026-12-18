@@ -22,11 +22,21 @@ export interface InitOptions {
   preset?: boolean;
 }
 
+export interface InitResult {
+  specsRoot: string;
+  /**
+   * Set when AGENTS.md already existed in the project root and was not
+   * overwritten. The caller should surface this message to the user.
+   */
+  agentsWarning?: string;
+}
+
 /**
  * Writes pb.graph-specs.json and creates the specs dir with its sub directories.
- * Refuses to overwrite an existing config. Returns the created specs root.
+ * Refuses to overwrite an existing config. Returns the created specs root and
+ * an optional warning when AGENTS.md was already present.
  */
-export async function initSpecs(dir: string, options: InitOptions = {}): Promise<string> {
+export async function initSpecs(dir: string, options: InitOptions = {}): Promise<InitResult> {
   const { preset = true } = options;
 
   const configPath = join(dir, CONFIG_FILE);
@@ -59,5 +69,20 @@ export async function initSpecs(dir: string, options: InitOptions = {}): Promise
   }
 
   await writeFile(configPath, JSON.stringify(DEFAULT_CONFIG, null, 2) + "\n");
-  return specsRoot;
+
+  // Copy AGENTS.md to the project root so AI agents discover the CLI rules.
+  const agentsDest = join(dir, "AGENTS.md");
+  let agentsWarning: string | undefined;
+  if (await exists(agentsDest)) {
+    agentsWarning =
+      "Warning: AGENTS.md already exists and was not overwritten. " +
+      "Review and merge updates manually from https://github.com/proophboard/graph-specs/blob/main/AGENTS.md";
+  } else {
+    const agentsSrc = join(PRESET_DIR, "AGENTS.md");
+    if (await exists(agentsSrc)) {
+      await copyFile(agentsSrc, agentsDest);
+    }
+  }
+
+  return { specsRoot, agentsWarning };
 }

@@ -19,37 +19,125 @@ import { deleteArtifact } from "../core/delete-artifact.js";
 import { deleteArtifactType } from "../core/delete-artifact-type.js";
 import { renameArtifactType } from "../core/rename-artifact-type.js";
 import { listArtifactTypes } from "../core/list-artifact-types.js";
+import { addTag } from "../core/add-tag.js";
+import { updateTag } from "../core/update-tag.js";
+import { deleteTag } from "../core/delete-tag.js";
+import { listTags } from "../core/list-tags.js";
 import { CommandError } from "../core/errors.js";
 
 const HELP = `graph-specs - organize markdown specs as a graph
 
+IMPORTANT FOR AI AGENTS
+  Do not write spec files directly. All writes must go through this CLI so that
+  slugs stay consistent and cross-file links are updated automatically.
+  Reading spec files directly from the filesystem is fine.
+
 Usage:
-  graph-specs [serve] [--port <n>]   Serve the specs configured in ${CONFIG_FILE} (default command)
-  graph-specs init [--no-preset]     Create ${CONFIG_FILE} and the specs directory (--no-preset skips copying preset types/tags)
+  graph-specs [--help|-h]
+      Print this help text.
+
+  graph-specs [serve] [--port <n>]
+      Start the local web UI (default port 4321). Not useful for agents; use
+      the read/query commands below instead.
+
+  graph-specs init [--no-preset]
+      Create ${CONFIG_FILE} and the specs/ directory. Pass --no-preset to skip
+      the built-in example types and tags.
+
+READING
+
+  graph-specs list-artifact-types
+      Print all artifact types as a JSON array. Run this first to discover
+      valid type names before calling add-artifact or change-artifact-type.
+
+  graph-specs list-tags
+      Print all configured tags as a JSON array. Tags without a config are valid
+      (plain #Hashtag in markdown) but won't appear here.
+
+  graph-specs list-artifacts [--type <name>] [--q <text>] [--limit <n>]
+                              [--after <slug>] [--include-content] [--all]
+      Print artifacts as JSON lines (one per line). Each object includes the
+      slug, name, type, tags, and incoming/outgoing relationship lists.
+      --type     filter by artifact type name
+      --q        full-text search across name and content
+      --limit    page size (default: 20)
+      --after    cursor from the previous page (printed to stderr as "next: --after <slug>")
+      --include-content  include the full markdown body in each record
+      --all      stream all pages without stopping
+
+  graph-specs get-artifact <slug>
+      Print one artifact as JSON with its full markdown content and all
+      incoming/outgoing relationships. Use this to read an artifact before
+      editing it.
+
+WRITING
+
   graph-specs add-artifact-type --name <name> --color <palette-color> --icon <LucideIconName>
-                                     Add an artifact type (writes specs/types/<kebab-name>.json)
+      Create a new artifact type. color must be a palette token: a hue name
+      combined with a shade, e.g. "blue-500". Valid hues: red, orange, amber,
+      green, teal, cyan, blue, violet, pink, gray. Valid shades: 100–900 in
+      steps of 100 (100 = lightest, 900 = darkest). icon must be a valid Lucide
+      icon name (PascalCase, e.g. "ShoppingCart").
+
   graph-specs update-artifact-type --name <name> [--color <palette-color>] [--icon <LucideIconName>]
-                                     Update color and/or icon of an existing artifact type
+      Change the color and/or icon of an existing type. --name is the current
+      type name. color and icon follow the same rules as add-artifact-type.
+      At least one of --color or --icon is required.
+
   graph-specs add-artifact --name <name> --type <type-name> [--content <markdown>]
-                                     Add an artifact (writes specs/artifacts/<type>-<name>.v1.md)
-  graph-specs rename-artifact <slug> --name <new-name> [--dry-run]
-                                     Rename an artifact (new slug) and update all links to it
-  graph-specs change-artifact-type <slug> --type <type-name> [--dry-run]
-                                     Change the type of an artifact (new slug) and update all links to it
+      Create a new artifact. --type must match an existing type name from
+      list-artifact-types. --content is the initial markdown body; omit to
+      start blank. The new slug is printed on success.
+
   graph-specs change-artifact-markdown <slug> --content <markdown>
-                                     Replace the markdown body of an artifact (frontmatter is kept)
+      Replace the full markdown body of an artifact. The YAML frontmatter
+      (name, type, slug) is preserved. Use this to update content or add/
+      remove links between artifacts.
+
+      To link to another artifact, include a standard markdown link in the body:
+        [label](/artifacts/<slug>)        — outgoing relationship
+        [label](/artifacts/<slug> "edge label")   — with an edge label
+        [label](/artifacts/<slug> "<- edge label") — reverse direction (incoming)
+
+  graph-specs rename-artifact <slug> --name <new-name> [--dry-run]
+      Rename an artifact. The slug changes and all links to it across every
+      file are updated automatically. Use --dry-run to preview changes.
+
+  graph-specs change-artifact-type <slug> --type <type-name> [--dry-run]
+      Move an artifact to a different type. The slug changes and all links are
+      updated. Use --dry-run to preview.
+
   graph-specs delete-artifact <slug> [--dry-run]
-                                     Delete all versions of an artifact, only if it has no relationships
+      Delete all versions of an artifact. Fails if the artifact has any
+      relationships. Use --dry-run to see what would be removed.
+
   graph-specs rename-artifact-type <name> --new-name <new-name> [--dry-run]
-                                     Rename an artifact type; slugs of its artifacts change and links are updated
+      Rename a type. All artifact slugs under that type change and every link
+      is updated. Use --dry-run to preview.
+
   graph-specs delete-artifact-type <name> [--dry-run]
-                                     Delete an artifact type, only if no artifact uses it
-  graph-specs list-artifact-types    List all artifact types as JSON
-  graph-specs list-artifacts [--type <t>] [--q <text>] [--limit <n>] [--after <slug>] [--include-content] [--all]
-                                     Print artifacts with relationships as JSON lines (one page, or all with --all);
-                                     the next cursor is printed to stderr
-  graph-specs get-artifact <slug>    Print one artifact with content and relationships as JSON
-  graph-specs help                   Show this help
+      Delete a type. Fails if any artifact uses it. Use --dry-run to check.
+
+  graph-specs add-tag --name <TagName> [--color <palette-color>] [--icon <LucideIconName>]
+                      [--effects <effect> ...]
+      Create a config for a tag. --name must match the hashtag word used in
+      markdown (letters, digits, underscores; starts with a letter or underscore).
+      --color and --icon are optional and follow the same rules as artifact types.
+      --effects is a list of visual effects to apply to nodes that carry the tag.
+      Valid effects: override-color, pulse, dashed-edges, animated-edges, dim, outline-only.
+      Example: --effects pulse --effects override-color
+
+  graph-specs update-tag --name <TagName> [--color <palette-color>] [--icon <LucideIconName>]
+                         [--effects <effect> ...]
+      Update the config of an existing tag. Pass --color "" or --icon "" to
+      clear those fields. Pass --effects with no value to clear all effects.
+
+  graph-specs delete-tag <TagName> [--dry-run]
+      Delete a tag config. The #Hashtag can still be used in markdown; only
+      the visual config is removed. Use --dry-run to preview.
+
+  graph-specs help
+      Same as --help.
 `;
 
 async function confirm(question: string): Promise<boolean> {
@@ -64,9 +152,10 @@ async function confirm(question: string): Promise<boolean> {
 }
 
 async function init(cwd: string, preset = true): Promise<void> {
-  const root = await initSpecs(cwd, { preset });
+  const { specsRoot, agentsWarning } = await initSpecs(cwd, { preset });
   const presetNote = preset ? " (with preset types and tags)" : "";
-  console.log(`Created ${CONFIG_FILE} and ${root} (artifacts/, stories/, types/, tags/)${presetNote}`);
+  console.log(`Created ${CONFIG_FILE} and ${specsRoot} (artifacts/, stories/, types/, tags/)${presetNote}`);
+  if (agentsWarning) console.warn(agentsWarning);
 }
 
 async function serve(cwd: string, port: number): Promise<number> {
@@ -105,6 +194,7 @@ async function main(argv: string[]): Promise<number> {
     args: argv,
     allowPositionals: true,
     options: {
+      help: { type: "boolean", short: "h" },
       port: { type: "string", short: "p", default: "4321" },
       name: { type: "string" },
       color: { type: "string" },
@@ -119,10 +209,16 @@ async function main(argv: string[]): Promise<number> {
       "dry-run": { type: "boolean" },
       "new-name": { type: "string" },
       "no-preset": { type: "boolean" },
+      effects: { type: "string", multiple: true },
     },
   });
   const [command = "serve", ...args] = positionals;
   const cwd = resolve(".");
+
+  if (values.help) {
+    console.log(HELP);
+    return 0;
+  }
 
   switch (command) {
     case "serve":
@@ -235,7 +331,41 @@ async function main(argv: string[]): Promise<number> {
       console.log(JSON.stringify(artifact, null, 2));
       return 0;
     }
+    case "list-tags": {
+      const index = await indexOf(cwd);
+      console.log(JSON.stringify(await listTags(index.specsRoot), null, 2));
+      return 0;
+    }
+    case "add-tag": {
+      const index = await indexOf(cwd);
+      const tag = await addTag(index.specsRoot, {
+        name: values.name,
+        color: values.color,
+        icon: values.icon,
+        effects: values.effects,
+      });
+      console.log(`Added tag config "${tag.name}" (tags/${tag.file})`);
+      return 0;
+    }
+    case "update-tag": {
+      const index = await indexOf(cwd);
+      const tag = await updateTag(index.specsRoot, {
+        name: values.name,
+        color: values.color,
+        icon: values.icon,
+        effects: values.effects,
+      });
+      console.log(`Updated tag config "${tag.name}" (tags/${tag.file})`);
+      return 0;
+    }
+    case "delete-tag": {
+      const index = await indexOf(cwd);
+      const r = await deleteTag(index.specsRoot, { name: args[0], dryRun: values["dry-run"] });
+      console.log(r.deleted ? `Deleted tag config "${r.name}"` : `Tag config "${r.name}" can be deleted (dry run)`);
+      return 0;
+    }
     case "help":
+    case "--help":
       console.log(HELP);
       return 0;
     default:
