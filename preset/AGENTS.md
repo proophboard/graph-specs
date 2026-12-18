@@ -46,6 +46,8 @@ The command prints the new slug. Use that slug in subsequent commands.
 
 ### 4. Link artifacts
 
+**No double-linking.** A relationship between two artifacts needs only one link in one direction. If artifact A already links to artifact B, do not add a link from B back to A — the graph engine automatically shows the relationship based on incoming and outgoing links. Adding a second link in the opposite direction creates an incoming and outgoing link in the graph, which is overkill in most situations. Only use double linking, if it absolutely makes sense.
+
 Links live in the markdown body. To create a relationship, update the content of the source artifact to include a standard Markdown link:
 
 ```sh
