@@ -276,7 +276,7 @@ button.node:hover { transform: translateY(-2px); border-color: hsl(var(--c) / 0.
 .node { box-shadow: var(--shadow-card), 0 2px 12px -4px hsl(var(--c) / calc(var(--glow) * 0.55)); }
 .node .text { min-width: 0; flex: 1; }
 .node .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.node .text > .chip { margin-top: 3px; }
+.node-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; }
 .node.focus {
   max-width: 300px; padding: 20px; border-width: 2px; border-color: hsl(var(--c)); position: relative; z-index: 1;
 }

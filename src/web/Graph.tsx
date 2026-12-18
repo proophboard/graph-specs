@@ -408,10 +408,12 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         <TypeBadge color={focusColor} icon={focusType?.icon ?? "File"} size={44} />
         <div className="text">
           <div className="n">{focus.name}</div>
-          <TypeChip color={focusColor} name={focus.type} />
-          {focusEffects.iconEntries.length > 0 && (
-            <TagIcons iconEntries={focusEffects.iconEntries} size={13} />
-          )}
+          <div className="node-meta">
+            <TypeChip color={focusColor} name={focus.type} />
+            {focusEffects.iconEntries.length > 0 && (
+              <TagIcons iconEntries={focusEffects.iconEntries} size={13} />
+            )}
+          </div>
         </div>
       </div>
 
@@ -476,10 +478,12 @@ function NeighborNode({
       <TypeBadge color={effectiveColor} icon={type?.icon ?? "File"} size={32} />
       <span className="text">
         <span className="n" style={{ display: "block" }}>{neighbor.artifact.name}</span>
-        <TypeChip color={effectiveColor} name={neighbor.artifact.type} />
-        {effects.iconEntries.length > 0 && (
-          <TagIcons iconEntries={effects.iconEntries} size={12} />
-        )}
+        <span className="node-meta">
+          <TypeChip color={effectiveColor} name={neighbor.artifact.type} />
+          {effects.iconEntries.length > 0 && (
+            <TagIcons iconEntries={effects.iconEntries} size={12} />
+          )}
+        </span>
       </span>
     </button>
   );

@@ -66,7 +66,6 @@ export const TagIcons = memo(function TagIcons({
                   color={entry.color}
                   icon={entry.icon}
                   size={13}
-                  iconOnly={true}
                   onClick={() => {
                     window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${entry.name}` }));
                   }}
