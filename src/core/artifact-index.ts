@@ -79,10 +79,7 @@ export class ArtifactIndex {
     const incoming = (this.byTo.get(slug) ?? []).map(
       (e): Relationship => ({ direction: "incoming", label: e.label, slug: e.from, exists: this.entries.has(e.from) }),
     );
-    return [...outgoing, ...incoming].sort(
-      (a, b) =>
-        a.direction.localeCompare(b.direction) || compare(a.slug, b.slug) || compare(a.label, b.label),
-    );
+    return [...outgoing, ...incoming].sort((a, b) => a.direction.localeCompare(b.direction));
   }
 
   /** Markdown body (without frontmatter) of the indexed version. */
