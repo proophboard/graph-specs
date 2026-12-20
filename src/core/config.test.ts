@@ -12,6 +12,28 @@ describe("config", () => {
     expect(() => parseConfig("{}")).toThrow(/specsRoot/);
   });
 
+  it("parses currentVersion when present", () => {
+    expect(parseConfig('{"specsRoot":"specs/","currentVersion":"v2"}')).toEqual({
+      specsRoot: "specs/",
+      currentVersion: "v2",
+    });
+    expect(parseConfig('{"specsRoot":"specs/","currentVersion":"v10"}')).toEqual({
+      specsRoot: "specs/",
+      currentVersion: "v10",
+    });
+  });
+
+  it("rejects invalid currentVersion values", () => {
+    expect(() => parseConfig('{"specsRoot":"specs/","currentVersion":"2"}')).toThrow(/currentVersion/);
+    expect(() => parseConfig('{"specsRoot":"specs/","currentVersion":"version2"}')).toThrow(/currentVersion/);
+    expect(() => parseConfig('{"specsRoot":"specs/","currentVersion":2}')).toThrow(/currentVersion/);
+  });
+
+  it("omits currentVersion from the parsed result when not set", () => {
+    const config = parseConfig('{"specsRoot":"specs/"}');
+    expect(config.currentVersion).toBeUndefined();
+  });
+
   it("returns null when no config exists", async () => {
     const dir = await mkdtemp(join(tmpdir(), "gs-"));
     try {

@@ -46,6 +46,8 @@ An **artifact** has a name, a **type**, a unique slug, and a free-form Markdown 
 
 Artifact files are stored as `<slug>.v<n>.md` with a YAML frontmatter block. All versions live alongside each other; only the highest version is shown.
 
+To start writing all new artifacts and edits to a new version, set `"currentVersion": "v2"` (or any `v<number>`) in `pb.graph-specs.json`. Existing version files are left intact as history. See [docs/configuration.md](docs/configuration.md) for details.
+
 ## Linking artifacts
 
 Write a standard Markdown link in an artifact's body to create a relationship:
@@ -83,10 +85,13 @@ See [docs/](docs/README.md).
 ## Real-world example
 
 The graph-specs for `@proophboard/graph-specs` 🙃 can be found in [system-specs/](system-specs/).
-If you want to view them in the Web UI, check out the repo, navigate into the folder, and run `npx @proophboard/graph-specs serve`.
+If you want to view them in the Web UI, check out the repo and run:
 
 ```bash
 git clone https://github.com/proophboard/graph-specs.git
-cd graph-specs/system-specs
-npx @proophboard/graph-specs serve
+cd graph-specs
+npm install
+npm run serve:docs
 ```
+
+(`npx @proophboard/graph-specs serve` won't work from inside the repo itself — npm finds the repo's own `package.json` and tries to run a local binary instead of the published one.)

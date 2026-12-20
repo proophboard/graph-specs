@@ -36,9 +36,12 @@ Usage:
   graph-specs [--help|-h]
       Print this help text.
 
-  graph-specs [serve] [--port <n>]
+  graph-specs [serve] [--port <n>] [--config <path>]
       Start the local web UI (default port 4321). Not useful for agents; use
       the read/query commands below instead.
+      --config   path to pb.graph-specs.json (defaults to ./pb.graph-specs.json).
+                 Useful when running from outside the specs directory, e.g.
+                 from the repo root: graph-specs serve --config system-specs/pb.graph-specs.json
 
   graph-specs init [--no-preset]
       Create ${CONFIG_FILE} and the specs/ directory. Pass --no-preset to skip
@@ -212,10 +215,11 @@ async function main(argv: string[]): Promise<number> {
       "new-name": { type: "string" },
       "no-preset": { type: "boolean" },
       effects: { type: "string", multiple: true },
+      config: { type: "string", short: "c" },
     },
   });
   const [command = "serve", ...args] = positionals;
-  const cwd = resolve(".");
+  const cwd = values.config ? resolve(values.config, "..") : resolve(".");
 
   if (values.help) {
     console.log(HELP);
@@ -248,7 +252,7 @@ async function main(argv: string[]): Promise<number> {
       const config = await loadConfig(cwd);
       if (!config) throw new Error(`No ${CONFIG_FILE} found in ${cwd}. Run \`graph-specs init\` first.`);
       const { name, type, content } = values;
-      const artifact = await addArtifact(resolveSpecsRoot(cwd, config), { name, type, content });
+      const artifact = await addArtifact(resolveSpecsRoot(cwd, config), { name, type, content, currentVersion: config.currentVersion });
       console.log(`Added artifact "${artifact.name}" (artifacts/${artifact.file})`);
       return 0;
     }
@@ -263,8 +267,14 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "change-artifact-markdown": {
+      const config = await loadConfig(cwd);
+      if (!config) throw new Error(`No ${CONFIG_FILE} found in ${cwd}. Run \`graph-specs init\` first.`);
       const index = await indexOf(cwd);
-      const artifact = await changeArtifactMarkdown(index.specsRoot, { slug: args[0], content: values.content });
+      const artifact = await changeArtifactMarkdown(index.specsRoot, {
+        slug: args[0],
+        content: values.content,
+        currentVersion: config.currentVersion,
+      });
       console.log(`Changed markdown of "${artifact.name}" (artifacts/${artifact.file})`);
       return 0;
     }

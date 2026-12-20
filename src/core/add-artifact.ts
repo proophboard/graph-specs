@@ -10,6 +10,11 @@ export interface AddArtifactInput {
   type?: unknown;
   /** Markdown body (the spec). Optional. */
   content?: unknown;
+  /**
+   * Version label to use in the file path, e.g. "v2". When omitted, defaults to "v1".
+   * Comes from `currentVersion` in pb.graph-specs.json.
+   */
+  currentVersion?: string;
 }
 
 /** `<type-kebab>-<name-kebab>`, e.g. type "Entity" + name "Order Item" -> "entity-order-item" */
@@ -17,9 +22,9 @@ export function artifactSlug(typeName: string, artifactName: string): string {
   return `${toKebabCase(typeName)}-${toKebabCase(artifactName)}`;
 }
 
-/** `<slug>.v<version>.md` */
-export function artifactFileName(slug: string, version: number): string {
-  return `${slug}.v${version}.md`;
+/** `<slug>.v<version>.md` — version may be a number (e.g. 1) or a version label string (e.g. "v2"). */
+export function artifactFileName(slug: string, version: number | string): string {
+  return typeof version === "number" ? `${slug}.v${version}.md` : `${slug}.${version}.md`;
 }
 
 /** Body after the frontmatter: empty, or a blank line + content with trailing whitespace trimmed. */
@@ -64,15 +69,16 @@ export async function slugExists(artifactsDir: string, slug: string): Promise<bo
 
 /**
  * Command: Add Artifact.
- * Writes `<specsRoot>/artifacts/<slug>.v1.md` with frontmatter (name, type, version) and the content.
- * The slug is `<type-kebab>-<name-kebab>`. Rejects if the artifact type does not exist or an artifact
+ * Writes `<specsRoot>/artifacts/<slug>.<currentVersion>.md` with frontmatter (name, type, version) and the content.
+ * The slug is `<type-kebab>-<name-kebab>`. The version label defaults to "v1" and can be overridden via
+ * `currentVersion` (from pb.graph-specs.json). Rejects if the artifact type does not exist or an artifact
  * with the same slug already exists (in any version).
  */
 export async function addArtifact(
   specsRoot: string,
   input: AddArtifactInput,
 ): Promise<ArtifactMeta & { file: string }> {
-  const { name, type: typeInput, content = "" } = input;
+  const { name, type: typeInput, content = "", currentVersion = "v1" } = input;
   if (typeof name !== "string" || toKebabCase(name) === "") {
     throw new CommandError("validation", "name is required and must contain letters or digits");
   }
@@ -89,8 +95,9 @@ export async function addArtifact(
   }
 
   const slug = artifactSlug(type.name, name);
-  const version = 1;
-  const file = artifactFileName(slug, version);
+  // Extract the numeric version from the label (e.g. "v2" → 2) for the frontmatter field.
+  const versionNum = Number(currentVersion.slice(1));
+  const file = artifactFileName(slug, currentVersion);
   const dir = join(specsRoot, "artifacts");
   const conflict = () =>
     new CommandError("conflict", `An artifact named "${name.trim()}" already exists (slug "${slug}")`);
@@ -99,12 +106,12 @@ export async function addArtifact(
   await mkdir(dir, { recursive: true });
   try {
     // "wx": never overwrite, even if a concurrent call created the file after the check above.
-    await writeFile(join(dir, file), renderArtifact({ name: name.trim(), type: type.name, version }, content), {
+    await writeFile(join(dir, file), renderArtifact({ name: name.trim(), type: type.name, version: versionNum }, content), {
       flag: "wx",
     });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EEXIST") throw conflict();
     throw err;
   }
-  return { name: name.trim(), slug, type: type.name, version, file };
+  return { name: name.trim(), slug, type: type.name, version: versionNum, file };
 }

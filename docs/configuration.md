@@ -10,6 +10,26 @@ current working directory:
 ```
 
 - `specsRoot`: directory containing the markdown specs, relative to the config file (absolute paths work too).
+- `currentVersion` *(optional)*: version label written into every new artifact file path, e.g. `"v2"`. Defaults to `"v1"` when not set. Bump this when you want all future writes — both new artifacts and re-saves of existing ones — to land in a new versioned file, keeping the previous version files intact as history. Must match `v<number>` (e.g. `"v1"`, `"v2"`, `"v10"`).
+
+### Versioning artifacts
+
+Artifact files follow the naming convention `<slug>.v<n>.md`. All versions live alongside each other in the `artifacts/` directory; the index always displays the highest version.
+
+By default every artifact is written to `v1`. To start a new version cycle — for example after a major design revision — set `currentVersion` in the config:
+
+```json
+{
+  "specsRoot": "specs/",
+  "currentVersion": "v2"
+}
+```
+
+After this change:
+- `add-artifact` creates `<slug>.v2.md` instead of `<slug>.v1.md`.
+- `change-artifact-markdown` writes to `<slug>.v2.md`. If that file does not yet exist, it is created with frontmatter copied from the latest existing version; if it already exists, it is overwritten. Either way the previous version files are untouched.
+
+The old `v1` files remain on disk and in version control as history. The graph shows only the highest version per slug, so as soon as a `v2` file exists for an artifact, `v1` becomes invisible in the UI but stays in git.
 
 ## Commands
 

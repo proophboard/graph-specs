@@ -84,3 +84,31 @@ describe("addArtifact", () => {
     await expect(addArtifact(root, input)).rejects.toMatchObject({ code: "validation", message: expect.stringMatching(message) });
   });
 });
+
+describe("addArtifact with currentVersion", () => {
+  it("writes to the versioned file path when currentVersion is set", async () => {
+    const result = await addArtifact(root, { name: "Order Item", type: "entity", content: "# v2\n", currentVersion: "v2" });
+    expect(result).toMatchObject({
+      name: "Order Item",
+      slug: "entity-order-item",
+      version: 2,
+      file: "entity-order-item.v2.md",
+    });
+    const text = await readFile(join(root, "artifacts", "entity-order-item.v2.md"), "utf8");
+    expect(text).toContain("version: 2");
+    expect(text).toContain("# v2");
+  });
+
+  it("defaults to v1 when currentVersion is omitted", async () => {
+    const result = await addArtifact(root, { name: "Widget", type: "entity" });
+    expect(result.file).toBe("entity-widget.v1.md");
+    expect(result.version).toBe(1);
+  });
+
+  it("still detects a conflict when any version of the slug already exists", async () => {
+    await addArtifact(root, { name: "Order Item", type: "entity", currentVersion: "v1" });
+    await expect(addArtifact(root, { name: "Order Item", type: "entity", currentVersion: "v2" })).rejects.toMatchObject({
+      code: "conflict",
+    });
+  });
+});

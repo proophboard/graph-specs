@@ -66,3 +66,36 @@ describe("changeArtifactMarkdown", () => {
     expect(await read("entity-a.v1.md")).toContain("old");
   });
 });
+
+describe("changeArtifactMarkdown with currentVersion", () => {
+  it("writes a new versioned file when currentVersion is higher than the latest existing version", async () => {
+    const result = await changeArtifactMarkdown(root, { slug: "entity-a", content: "v2 body", currentVersion: "v2" });
+    expect(result).toMatchObject({ slug: "entity-a", version: 2, file: "entity-a.v2.md" });
+
+    // New file has updated version in frontmatter and new body.
+    expect(await read("entity-a.v2.md")).toBe(
+      '---\nname: "A"\ntype: "Entity"\nversion: 2\n---\n\nv2 body\n',
+    );
+    // Old file is left intact.
+    expect(await read("entity-a.v1.md")).toContain("old");
+  });
+
+  it("overwrites the existing file when currentVersion matches the latest version", async () => {
+    const result = await changeArtifactMarkdown(root, { slug: "entity-a", content: "overwritten", currentVersion: "v1" });
+    expect(result.file).toBe("entity-a.v1.md");
+    expect(await read("entity-a.v1.md")).toContain("overwritten");
+  });
+
+  it("overwrites the currentVersion file when it already exists", async () => {
+    await writeFile(join(root, "artifacts", "entity-a.v2.md"), '---\nname: "A"\ntype: "Entity"\nversion: 2\n---\n\nold v2\n');
+    const result = await changeArtifactMarkdown(root, { slug: "entity-a", content: "new v2 body", currentVersion: "v2" });
+    expect(result.file).toBe("entity-a.v2.md");
+    expect(await read("entity-a.v2.md")).toContain("new v2 body");
+    expect(await read("entity-a.v1.md")).toContain("old");
+  });
+
+  it("falls back to default behaviour (overwrite latest) when currentVersion is omitted", async () => {
+    await changeArtifactMarkdown(root, { slug: "entity-a", content: "no-version-change" });
+    expect(await read("entity-a.v1.md")).toContain("no-version-change");
+  });
+});
