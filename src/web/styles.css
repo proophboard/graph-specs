@@ -1353,7 +1353,7 @@ dialog p { margin: 0; line-height: 1.5; }
   transition: opacity 0.15s, box-shadow 0.15s;
 }
 .story-step-clickable:hover,
-.story-step-clickable[data-graph-cursor="true"] { opacity: 1; box-shadow: var(--shadow-lift); }
+.story-step-clickable[data-graph-cursor="true"] { opacity: 1; }
 
 /* The focus node may also carry .story-step-clickable (when the start node is
    selected); it stays fully interactive so the user can re-select the step. */
