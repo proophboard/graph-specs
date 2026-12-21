@@ -200,6 +200,8 @@ export interface MarkdownPanelHandle {
   startEditing: () => void;
   isEditing: () => boolean;
   focusEditButton: () => void;
+  /** Resets the panel to view mode with new content, discarding any unsaved draft. */
+  reset: (newContent: string) => void;
 }
 
 interface Props {
@@ -209,12 +211,22 @@ interface Props {
   onSaved: () => void;
   onOpenArtifact: (slug: string) => void;
   isKnown: (slug: string) => boolean;
+  /**
+   * When provided, called instead of `api.changeArtifactMarkdown` to persist
+   * the content. Receives the current markdown text; should throw on failure.
+   * Use this for non-artifact contexts (e.g. story descriptions).
+   */
+  onSave?: (content: string) => Promise<void>;
+  /** Placeholder shown when content is empty and the panel is in read mode. */
+  placeholder?: string;
+  /** Header title. Defaults to "Specification". */
+  title?: string;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
 
 export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function MarkdownPanel(
-  { slug, content, tagConfigFor, onSaved, onOpenArtifact, isKnown }: Props,
+  { slug, content, tagConfigFor, onSaved, onOpenArtifact, isKnown, onSave, placeholder, title }: Props,
   ref: React.ForwardedRef<MarkdownPanelHandle>,
 ) {
   const toast = useToast();
@@ -246,8 +258,8 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
   const onDisk = useRef(norm(content));
   const chain = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const callbacks = useRef({ onSaved, toast });
-  callbacks.current = { onSaved, toast };
+  const callbacks = useRef({ onSaved, toast, onSave });
+  callbacks.current = { onSaved, toast, onSave };
   const mdViewRef = useRef<HTMLDivElement>(null);
 
   // Headings derived from draft content (updated on every onChange to keep ToC in sync while editing).
@@ -262,7 +274,11 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
         if (norm(text) === onDisk.current) return;
         setStatus("saving");
         try {
-          await api.changeArtifactMarkdown({ slug, content: text });
+          if (callbacks.current.onSave) {
+            await callbacks.current.onSave(text);
+          } else {
+            await api.changeArtifactMarkdown({ slug, content: text });
+          }
           onDisk.current = norm(text);
           setStatus("saved");
           callbacks.current.onSaved();
@@ -322,6 +338,16 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
     startEditing: () => startEditing(1),
     isEditing: () => editing,
     focusEditButton: () => editButtonRef.current?.focus(),
+    reset: (newContent: string) => {
+      clearTimeout(timer.current);
+      draft.current = newContent;
+      onDisk.current = norm(newContent);
+      setDraftContent(newContent);
+      setEditing(false);
+      setStatus("idle");
+      setDiskChanged(false);
+      setReplacement({ n: 0, text: newContent });
+    },
   }), [editing]);
 
   // ── Task list toggle (read mode) ──────────────────────────────────────────
@@ -591,7 +617,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
         >
           <List size={14} aria-hidden />
         </button>
-        <h3 className="md-title">Specification</h3>
+        <h3 className="md-title">{title ?? "Specification"}</h3>
         {editing && status === "saving" && <span className="md-status">Saving…</span>}
         {editing && status === "saved" && <span className="md-status">Saved</span>}
         {editing && status === "error" && <span className="md-status error-text">Not saved</span>}
@@ -697,7 +723,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
               data-testid="markdown-view"
             >
               {content.trim() === "" ? (
-                <p className="md-placeholder">No content yet. Double-click to write.</p>
+                <p className="md-placeholder">{placeholder ?? "No content yet. Double-click to write."}</p>
               ) : (
                 <Markdown
                   remarkPlugins={[remarkGfm, remarkHashtags]}

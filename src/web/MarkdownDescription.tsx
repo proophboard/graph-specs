@@ -2,24 +2,23 @@
  * MarkdownDescription
  *
  * Inline markdown renderer with an optional interactive edit mode.
- * Used for compact inline descriptions (e.g. artifact cards, node tooltips).
+ * Used for compact inline descriptions (e.g. artifact cards, story step
+ * descriptions) that need full markdown fidelity: hashtags render as tag
+ * pills, `/artifacts/<slug>` links open the artifact, code blocks are
+ * highlighted with a copy button, and task-list checkboxes are interactive.
  *
- * Ported from pb-reloaded/eventflow-designer — stripped of prooph-board
- * specifics: no signed-URL processing, no Mermaid/HTML preview editors,
- * no @mentions, no sticky-note variant, no compact mode, no template
- * placeholders. Those can be re-added when needed.
- *
- * Features kept:
- *   - Fenced code blocks with syntax highlighting (react-syntax-highlighter)
- *     and a copy-to-clipboard button.
- *   - Interactive task-list checkboxes when `onContentChange` is provided.
- *   - Image fullscreen overlay on click.
- *   - Double-click-to-edit via the `onDoubleClick` prop.
- *   - `className` / `style` forwarded to the wrapper div.
+ * When `editable` and `onSave` are provided, double-click (or the edit
+ * button / `onEditRequest`) swaps the view for the lazy-loaded Monaco
+ * MarkdownEditor — the same one the MarkdownPanel uses — with a small
+ * toolbar (code block, table, link) and the editor's full keyboard
+ * shortcut set (Ctrl+B/I/K/S, Ctrl+Shift+C, Alt+T) plus `/` artifact
+ * autocomplete.
  */
 
 import React, {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -32,8 +31,72 @@ import rehypeRaw from "rehype-raw";
 import type { Plugin } from "unified";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { vscDarkPlus, vs } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { Check, Copy, X } from "lucide-react";
+import { Check, Code, Copy, Link, Save, Table, X } from "lucide-react";
 import { useTheme } from "./theme";
+import { TagBadge } from "./icons";
+import type { MarkdownEditorHandle } from "./MarkdownEditor";
+import type { monaco } from "./monaco";
+import type { Root, Text } from "mdast";
+import type { Element as HastElement } from "hast";
+
+const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
+
+// ── Artifact links ────────────────────────────────────────────────────────────
+
+const ARTIFACT_HREF = /^\/artifacts\/([^/?#\s]+)$/;
+
+// ── Remark plugin: replace #Hashtag tokens in text nodes ─────────────────────
+
+const HASHTAG_RE = /(?<![A-Za-z0-9_])#([A-Za-z_][A-Za-z0-9_]*)/g;
+
+interface HashtagNode {
+  type: "hashtag";
+  name: string;
+}
+
+function remarkHashtags() {
+  return (tree: Root) => {
+    visitParents(tree as unknown as { children?: unknown[] });
+  };
+}
+
+function visitParents(node: { children?: unknown[] }) {
+  if (!node.children) return;
+  const next: unknown[] = [];
+  for (const child of node.children) {
+    const c = child as { type: string; children?: unknown[]; value?: string };
+    if (c.type === "text" && typeof c.value === "string") {
+      next.push(...splitHashtags(c.value));
+    } else {
+      if (c.type !== "code" && c.type !== "inlineCode") {
+        visitParents(c as { children?: unknown[] });
+      }
+      next.push(c);
+    }
+  }
+  node.children = next;
+}
+
+function splitHashtags(text: string): (Text | HashtagNode)[] {
+  const result: (Text | HashtagNode)[] = [];
+  HASHTAG_RE.lastIndex = 0;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = HASHTAG_RE.exec(text)) !== null) {
+    if (m.index > last) result.push({ type: "text", value: text.slice(last, m.index) } as Text);
+    result.push({ type: "hashtag", name: m[1] as string } as unknown as HashtagNode);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) result.push({ type: "text", value: text.slice(last) } as Text);
+  return result.length ? result : [{ type: "text", value: text } as Text];
+}
+
+const hashtagHandler = (_state: unknown, node: HashtagNode): HastElement => ({
+  type: "element",
+  tagName: "hashtag",
+  properties: { name: node.name },
+  children: [],
+});
 
 // ── Rehype plugin: stamp task-list checkboxes with sequential indices ─────────
 
@@ -118,6 +181,11 @@ const CodeBlockWithCopy = memo(function CodeBlockWithCopy({
   );
 });
 
+// ── Toolbar snippet ───────────────────────────────────────────────────────────
+
+const TABLE_SNIPPET =
+  "| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n";
+
 // ── Props ──────────────────────────────────────────────────────────────────────
 
 export interface MarkdownDescriptionProps {
@@ -126,13 +194,15 @@ export interface MarkdownDescriptionProps {
   /** Extra class names on the wrapper div. */
   className?: string;
   /**
-   * When provided, task-list checkboxes are interactive and call this with the
-   * updated markdown whenever a checkbox is toggled.
+   * When provided, the description becomes editable: an edit affordance is
+   * shown, double-click opens the inline Monaco editor, and task-list
+   * checkboxes persist through this callback.
    */
-  onContentChange?: (newContent: string) => void;
+  onSave?: (newContent: string) => Promise<void> | void;
   /**
    * Called when the user double-clicks the rendered content.
-   * Typically used by the host to enter an inline edit mode.
+   * When `onSave` is set, double-click enters the built-in edit mode instead;
+   * hosts without `onSave` can use this for their own edit flow.
    */
   onDoubleClick?: () => void;
   /**
@@ -141,6 +211,12 @@ export interface MarkdownDescriptionProps {
    * host's single-click action is not triggered by the second click of a dblclick.
    */
   clickTimerRef?: React.MutableRefObject<ReturnType<typeof setTimeout> | null>;
+  /** Looks a tag config up by tag name, case-insensitive. Drives tag pill colors/icons. */
+  tagConfigFor?: (name: string) => { color?: string; icon?: string } | undefined;
+  /** Resolves an artifact slug to decide whether an artifact link is dangling. */
+  isKnownArtifact?: (slug: string) => boolean;
+  /** Placeholder shown when content is empty. Defaults to a double-click hint. */
+  placeholder?: string;
 }
 
 // ── Component ──────────────────────────────────────────────────────────────────
@@ -148,18 +224,38 @@ export interface MarkdownDescriptionProps {
 export function MarkdownDescription({
   content,
   className,
-  onContentChange,
+  onSave,
   onDoubleClick,
   clickTimerRef: parentClickTimerRef,
+  tagConfigFor,
+  isKnownArtifact,
+  placeholder,
 }: MarkdownDescriptionProps) {
   const { effective } = useTheme();
   const dark = effective === "dark";
+  const editable = !!onSave;
 
   const contentRef = useRef(content);
   contentRef.current = content;
 
   // Image fullscreen
   const [fullscreenSrc, setFullscreenSrc] = useState<string | null>(null);
+
+  // Edit mode state
+  const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<"idle" | "saving" | "error">("idle");
+  const editorHandle = useRef<MarkdownEditorHandle | null>(null);
+  const [replacement, setReplacement] = useState({ n: 0, text: "" });
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+
+  // Leave edit mode when the host swaps in a different content object
+  // (e.g. navigating to another step), unless we're mid-edit on the same text.
+  useEffect(() => {
+    if (!editing) return;
+    const editor = editorHandle.current?.getEditor();
+    if (editor && editor.getValue() !== content) setEditing(false);
+  }, [content, editing]);
 
   // Per-image click timer — separates single-click (open fullscreen) from
   // double-click (enter edit mode), since both fire on the same element.
@@ -174,11 +270,47 @@ export function MarkdownDescription({
     };
   }, []);
 
+  // ── Save ───────────────────────────────────────────────────────────────────
+
+  const handleEditSave = useCallback(async () => {
+    const text = editorHandle.current?.getEditor()?.getValue() ?? contentRef.current;
+    setStatus("saving");
+    try {
+      await onSave?.(text);
+      contentRef.current = text;
+      setStatus("idle");
+      setEditing(false);
+    } catch {
+      setStatus("error");
+    }
+  }, [onSave]);
+
+  const handleEditCancel = useCallback(() => {
+    // Discard the draft: the next open pulls contentRef.current as initialValue.
+    setReplacement((r) => ({ n: r.n + 1, text: contentRef.current }));
+    setEditing(false);
+    setStatus("idle");
+  }, []);
+
+  // ── Toolbar helpers ────────────────────────────────────────────────────────
+
+  const insertMarkdown = useCallback((before: string, after = "") => {
+    editorHandle.current?.insertMarkdown(before, after);
+  }, []);
+
+  const handleLinkInsert = useCallback(() => {
+    const url = linkUrl.trim() || "https://example.com";
+    insertMarkdown("[link text](", `${url})`);
+    setLinkUrl("");
+    setLinkDialogOpen(false);
+    requestAnimationFrame(() => editorHandle.current?.getEditor()?.focus());
+  }, [linkUrl, insertMarkdown]);
+
   // ── Task-list toggle ───────────────────────────────────────────────────────
 
   const handleTaskListToggle = useCallback(
     (taskIndex: number, checked: boolean) => {
-      if (!onContentChange) return;
+      if (!onSave) return;
       const lines = contentRef.current.split("\n");
       let currentIndex = 0;
       for (let i = 0; i < lines.length; i++) {
@@ -188,24 +320,67 @@ export function MarkdownDescription({
               /^(\s*)([-*])\s+\[[ x]\]\s*/,
               `$1$2 ${checked ? "[x]" : "[ ]"} `,
             );
-            onContentChange(lines.join("\n"));
+            const newContent = lines.join("\n");
+            contentRef.current = newContent;
+            void onSave(newContent);
             return;
           }
           currentIndex++;
         }
       }
     },
-    [onContentChange],
+    [onSave],
   );
 
   // ── Markdown components ────────────────────────────────────────────────────
 
   const components = useMemo(
     () => ({
-      // Task-list checkboxes — interactive when onContentChange is provided.
+      hashtag: ({ node }: any) => {
+        const name = String((node as HastElement | undefined)?.properties?.name ?? "");
+        const cfg = tagConfigFor?.(name);
+        return (
+          <TagBadge
+            name={name}
+            color={cfg?.color}
+            icon={cfg?.icon}
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${name}` }));
+            }}
+          />
+        );
+      },
+
+      a: ({ href, children, ...rest }: any) => {
+        const slugOfLink = href ? ARTIFACT_HREF.exec(href)?.[1] : undefined;
+        if (!slugOfLink) {
+          return (
+            <a href={href} target="_blank" rel="noreferrer noopener" {...rest}>
+              {children}
+            </a>
+          );
+        }
+        const target = decodeURIComponent(slugOfLink);
+        return (
+          <a
+            {...rest}
+            href={`#/artifacts/${slugOfLink}`}
+            className={`artifact-link${isKnownArtifact && !isKnownArtifact(target) ? " missing" : ""}`}
+            onClick={(e: React.MouseEvent) => {
+              e.preventDefault();
+              e.stopPropagation();
+              window.location.hash = `#/artifacts/${encodeURIComponent(target)}`;
+            }}
+          >
+            {children}
+          </a>
+        );
+      },
+
+      // Task-list checkboxes — interactive when onSave is provided.
       input: (props: any) => {
         if (props.type === "checkbox") {
-          const interactive = !!onContentChange;
+          const interactive = editable;
           return (
             <input
               type="checkbox"
@@ -265,32 +440,155 @@ export function MarkdownDescription({
               orgLanguage={orgLanguage}
               code={String(children).replace(/\n$/, "")}
               dark={dark}
-              onDoubleClick={onDoubleClick}
+              onDoubleClick={editable ? () => setEditing(true) : onDoubleClick}
             />
           );
         }
         return <code className="mdd-inline-code">{children}</code>;
       },
     }),
-    // onDoubleClick is a function reference — include it so the code block
-    // double-click handler always has the latest version.
-    [onContentChange, handleTaskListToggle, dark, onDoubleClick],
+    [
+      editable,
+      handleTaskListToggle,
+      dark,
+      onDoubleClick,
+      tagConfigFor,
+      isKnownArtifact,
+    ],
   );
 
   // Normalize leading tabs → spaces (remark needs this for nested lists).
   const normalizedContent = content.replace(/^[ \t]+/gm, (s) => s.replace(/\t/g, "  "));
 
+  // ── Edit mode ──────────────────────────────────────────────────────────────
+
+  if (editing && editable) {
+    return (
+      <div className="mdd-editor-box">
+        <div className="mdd-toolbar">
+          <button
+            type="button"
+            className="md-tb-btn"
+            title="Code block (Ctrl+Shift+C)"
+            onClick={() => insertMarkdown("```\n", "\n```")}
+          >
+            <Code size={14} />
+          </button>
+          <button
+            type="button"
+            className="md-tb-btn"
+            title="Table (Alt+T)"
+            onClick={() => insertMarkdown(TABLE_SNIPPET)}
+          >
+            <Table size={14} />
+          </button>
+          <button
+            type="button"
+            className="md-tb-btn"
+            title="Link (Ctrl+K)"
+            onClick={() => setLinkDialogOpen(true)}
+          >
+            <Link size={14} />
+          </button>
+          <span className="mdd-toolbar-spacer" />
+          {status === "saving" && <span className="md-status">Saving…</span>}
+          {status === "error" && <span className="md-status error-text">Not saved</span>}
+          <button
+            type="button"
+            className="btn ghost icon"
+            title="Cancel"
+            onClick={handleEditCancel}
+          >
+            <X size={15} />
+          </button>
+          <button
+            type="button"
+            className="btn primary icon"
+            title="Save (Ctrl+S)"
+            onClick={() => void handleEditSave()}
+          >
+            <Save size={15} />
+          </button>
+        </div>
+        <Suspense fallback={<p className="muted">Loading editor…</p>}>
+          <MarkdownEditor
+            ref={editorHandle}
+            initialValue={contentRef.current}
+            line={1}
+            replacement={replacement}
+            onChange={() => undefined}
+            onSave={() => void handleEditSave()}
+            onLinkShortcut={() => setLinkDialogOpen(true)}
+          />
+        </Suspense>
+        {linkDialogOpen && (
+          <div className="md-dialog-backdrop" onClick={() => setLinkDialogOpen(false)}>
+            <div className="md-dialog" onClick={(e) => e.stopPropagation()}>
+              <div className="md-dialog-head">
+                <span>Insert Link</span>
+                <button type="button" className="btn icon sm" onClick={() => setLinkDialogOpen(false)}>
+                  <X size={14} />
+                </button>
+              </div>
+              <input
+                className="md-dialog-input"
+                placeholder="https://example.com"
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleLinkInsert();
+                  if (e.key === "Escape") setLinkDialogOpen(false);
+                }}
+                autoFocus
+              />
+              <div className="md-dialog-actions">
+                <button type="button" className="btn sm" onClick={() => setLinkDialogOpen(false)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn primary sm" onClick={handleLinkInsert}>
+                  Insert
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── View mode ──────────────────────────────────────────────────────────────
+
   return (
     <>
       <div className={`mdd-root${className ? ` ${className}` : ""}`}>
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeRaw as unknown as any, rehypeTaskListIndices]}
-          components={components}
-          urlTransform={(v) => v}
-        >
-          {normalizedContent}
-        </ReactMarkdown>
+        {content.trim() === "" ? (
+          <p className="mdd-placeholder">
+            {placeholder ?? (editable ? "Double-click to add a description…" : "")}
+          </p>
+        ) : (
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm, remarkHashtags]}
+            rehypePlugins={[rehypeRaw as unknown as any, rehypeTaskListIndices]}
+            remarkRehypeOptions={{ handlers: { hashtag: hashtagHandler } as never }}
+            components={components}
+            urlTransform={(v) => v}
+          >
+            {normalizedContent}
+          </ReactMarkdown>
+        )}
+        {editable && (
+          <button
+            type="button"
+            className="btn ghost icon mdd-edit-btn"
+            title="Edit description"
+            onClick={() => setEditing(true)}
+          >
+            <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              <path d="m15 5 4 4" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* Image fullscreen overlay */}

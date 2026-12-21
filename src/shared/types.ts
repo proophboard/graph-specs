@@ -143,6 +143,40 @@ export interface DeleteArtifactTypeResult {
   artifacts: string[];
 }
 
+// ── Stories ──────────────────────────────────────────────────────────────────
+
+/**
+ * Unique identifier for a story: `<category-kebab>/<story-name-kebab>`.
+ * Maps directly to the folder path `stories/<id>/` inside the specs root.
+ */
+export type StoryId = string;
+
+/** Summary returned by list-stories. */
+export interface StorySummary {
+  /** `<category-kebab>/<story-name-kebab>` */
+  id: StoryId;
+  name: string;
+  /** Display label derived from the category folder name (kebab → title-cased). */
+  category: string;
+}
+
+/** A single step in a story. */
+export interface StoryStep {
+  /** 1-based step number, matches the zero-padded file name (001 = step 1). */
+  index: number;
+  /** Slug of the artifact referenced by this step. */
+  artifactSlug: string;
+  /** Markdown body of the step file (description of the artifact's role in this step). */
+  content: string;
+}
+
+/** Full story detail returned by get-story. */
+export interface StoryDetail extends StorySummary {
+  /** Markdown body of index.md. */
+  content: string;
+  steps: StoryStep[];
+}
+
 /** Result of Rename Artifact Type. Paths are relative to the specs root. */
 export interface RenameArtifactTypeResult {
   /** File name (without extension) of the type before and after. */

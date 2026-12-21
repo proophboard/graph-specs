@@ -1,14 +1,18 @@
-import { Shapes, Tags, Waypoints } from "lucide-react";
+import { BookOpen, Shapes, Tags, Waypoints } from "lucide-react";
 import { ArtifactsView } from "./ArtifactsView";
 import { navigate, useRoute } from "./route";
 import { Topbar } from "./Topbar";
 import { TagsView } from "./TagsView";
 import { TypesView } from "./TypesView";
+import { StoriesView } from "./StoriesView";
+import { StoryView } from "./StoryView";
+import { StoriesSearchProvider } from "./storiesSearch";
 
 export function App() {
   const route = useRoute();
   return (
-    <div className="app">
+    <StoriesSearchProvider>
+      <div className="app">
       <Topbar />
       <div className="workspace">
         <nav className="leftbar" aria-label="Views">
@@ -48,15 +52,34 @@ export function App() {
           >
             <Tags size={20} aria-hidden />
           </a>
+          <a
+            href="#/stories"
+            title="Stories"
+            aria-label="Stories"
+            aria-current={route.view === "stories" ? "page" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigate({ view: "stories", id: null });
+            }}
+          >
+            <BookOpen size={20} aria-hidden />
+          </a>
         </nav>
         {route.view === "types" ? (
           <TypesView selected={route.id} />
         ) : route.view === "tags" ? (
           <TagsView selected={route.id} />
+        ) : route.view === "stories" ? (
+          route.id ? (
+            <StoryView storyId={route.id} />
+          ) : (
+            <StoriesView selected={null} />
+          )
         ) : (
           <ArtifactsView selected={route.id} />
         )}
       </div>
     </div>
+    </StoriesSearchProvider>
   );
 }

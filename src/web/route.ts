@@ -1,14 +1,19 @@
 import { useMemo, useSyncExternalStore } from "react";
 
-export type View = "types" | "artifacts" | "tags";
+export type View = "types" | "artifacts" | "tags" | "stories";
 
-/** `#/artifacts/<slug>`, `#/types/<kebab-name>`, or `#/tags/<kebab-name>`; `id` is null for the bare view. */
+/** `#/artifacts/<slug>`, `#/types/<kebab-name>`, `#/tags/<kebab-name>`, or `#/stories/<category>/<name>`; `id` is null for the bare view. */
 export interface Route {
   view: View;
   id: string | null;
 }
 
 export function parseHash(hash: string): Route {
+  // Stories have a two-segment id: stories/<category>/<name>
+  const storiesMatch = /^#?\/?stories\/(.+)$/.exec(hash);
+  if (storiesMatch) {
+    return { view: "stories", id: decodeURIComponent(storiesMatch[1]!) };
+  }
   const [, view, id] = /^#?\/?([^/]*)\/?(.*)$/.exec(hash) ?? [];
   const decoded = (() => {
     try {
@@ -17,11 +22,17 @@ export function parseHash(hash: string): Route {
       return null;
     }
   })();
-  const v: View = view === "types" ? "types" : view === "tags" ? "tags" : "artifacts";
-  return { view: v, id: decoded };
+  const v: View =
+    view === "types" ? "types" : view === "tags" ? "tags" : view === "stories" ? "stories" : "artifacts";
+  return { view: v, id: decoded || null };
 }
 
 export function toHash(route: Route): string {
+  if (route.view === "stories" && route.id) {
+    // id is <category>/<name> — encode each segment separately to preserve the slash
+    const [cat, name] = route.id.split("/");
+    return `#/stories/${encodeURIComponent(cat!)}/${encodeURIComponent(name!)}`;
+  }
   return `#/${route.view}${route.id ? `/${encodeURIComponent(route.id)}` : ""}`;
 }
 

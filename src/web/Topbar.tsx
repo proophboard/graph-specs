@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HelpCircle, Laptop, Moon, Palette, Plus, Sun } from "lucide-react";
+import { HelpCircle, Laptop, Moon, Palette, Plus, Sun, X } from "lucide-react";
 import { ArtifactSearch, type ArtifactSearchHandle } from "./ArtifactSearch";
 import { CheatSheet } from "./CheatSheet";
 import { NewArtifactDialog } from "./NewArtifactDialog";
@@ -8,6 +8,8 @@ import { navigate, useRoute } from "./route";
 import { useTheme, type ThemeChoice } from "./theme";
 import { NewTypeDialog } from "./TypesView";
 import { NewTagDialog } from "./TagsView";
+import { NewStoryDialog } from "./StoriesView";
+import { useStoriesSearch } from "./storiesSearch";
 import { MenuButton, MenuItem } from "./ui";
 
 const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
@@ -23,6 +25,33 @@ function ViewActions({ onCreate, searchRef }: {
 }) {
   const route = useRoute();
   const { types } = useData();
+  const { search, setSearch, setCreating: setStoriesCreating } = useStoriesSearch();
+
+  if (route.view === "stories" && !route.id) {
+    return (
+      <>
+        <div className="search-wrap topbar-search-wrap">
+          <input
+            className="input"
+            type="search"
+            placeholder="Search stories…"
+            aria-label="Search stories"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <button type="button" className="btn ghost icon" onClick={() => setSearch("")} title="Clear search" aria-label="Clear search">
+              <X size={16} />
+            </button>
+          )}
+        </div>
+        <span className="spacer" />
+        <button type="button" className="btn primary" onClick={() => setStoriesCreating(true)}>
+          <Plus size={18} aria-hidden /> New story
+        </button>
+      </>
+    );
+  }
   if (route.view === "types") {
     return (
       <>
@@ -65,6 +94,7 @@ export function Topbar() {
   const [creating, setCreating] = useState<"artifact" | "type" | "tag" | null>(null);
   const [showCheatSheet, setShowCheatSheet] = useState(false);
   const searchRef = useRef<ArtifactSearchHandle>(null);
+  const { creating: storiesCreating, setCreating: setStoriesCreating } = useStoriesSearch();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -132,6 +162,7 @@ export function Topbar() {
         {creating === "artifact" && <NewArtifactDialog onClose={() => setCreating(null)} />}
         {creating === "type" && <NewTypeDialog onClose={() => setCreating(null)} />}
         {creating === "tag" && <NewTagDialog onClose={() => setCreating(null)} />}
+        {storiesCreating && <NewStoryDialog onClose={() => setStoriesCreating(false)} onCreate={(id) => { setStoriesCreating(false); navigate({ view: "stories", id }); }} />}
       </header>
       {showCheatSheet && <CheatSheet onClose={() => setShowCheatSheet(false)} />}
     </>

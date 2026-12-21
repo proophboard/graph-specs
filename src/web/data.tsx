@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ArtifactSummary, ArtifactType, ServerEvent, TagConfig } from "../shared/types";
+import type { ArtifactSummary, ArtifactType, ServerEvent, StorySummary, TagConfig } from "../shared/types";
 import { toKebabCase } from "../shared/kebab";
 import { api, errorMessage } from "./api";
 
@@ -10,6 +10,7 @@ interface Data {
   types: TypeEntry[];
   artifacts: ArtifactSummary[];
   tagConfigs: TagConfigEntry[];
+  stories: StorySummary[];
   bySlug: ReadonlyMap<string, ArtifactSummary>;
   /** Looks a type up by name, ignoring spelling (case, spaces), like the server does. */
   typeFor: (name: string) => TypeEntry | undefined;
@@ -19,7 +20,7 @@ interface Data {
   error: string | null;
   /** Increments after every successful reload, so detail views know to refetch. */
   version: number;
-  /** Reloads types, artifacts and tag configs; resolves with the fresh artifact list. */
+  /** Reloads types, artifacts, tag configs, and stories; resolves with the fresh artifact list. */
   refresh: () => Promise<ArtifactSummary[]>;
 }
 
@@ -30,6 +31,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [types, setTypes] = useState<TypeEntry[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactSummary[]>([]);
   const [tagConfigs, setTagConfigs] = useState<TagConfigEntry[]>([]);
+  const [stories, setStories] = useState<StorySummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -38,11 +40,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async (): Promise<ArtifactSummary[]> => {
     const ticket = ++latest.current;
     try {
-      const [t, a, tc] = await Promise.all([api.listTypes(), api.listAllArtifacts(), api.listTags()]);
+      const [t, a, tc, s] = await Promise.all([api.listTypes(), api.listAllArtifacts(), api.listTags(), api.listStories()]);
       if (ticket !== latest.current) return [];
       setTypes(t.items);
       setArtifacts(a);
       setTagConfigs(tc.items);
+      setStories(s.items);
       setError(null);
       setLoaded(true);
       setVersion((v) => v + 1);
@@ -91,6 +94,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       types,
       artifacts,
       tagConfigs,
+      stories,
       bySlug: new Map(artifacts.map((a) => [a.slug, a])),
       typeFor: (name) => byKey.get(toKebabCase(name)),
       tagConfigFor: (name) => tagByKey.get(name.toLowerCase()),
@@ -99,7 +103,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       version,
       refresh,
     };
-  }, [types, artifacts, tagConfigs, loaded, error, version, refresh]);
+  }, [types, artifacts, tagConfigs, stories, loaded, error, version, refresh]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

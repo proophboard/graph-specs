@@ -20,6 +20,15 @@ import { listTags } from "../core/list-tags.js";
 import { addTag } from "../core/add-tag.js";
 import { updateTag } from "../core/update-tag.js";
 import { deleteTag } from "../core/delete-tag.js";
+import { StoryIndex } from "../core/story-index.js";
+import { addStory } from "../core/add-story.js";
+import { changeStoryDescription } from "../core/change-story-description.js";
+import { addStep } from "../core/add-step.js";
+import { updateStep } from "../core/update-step.js";
+import { removeStep } from "../core/remove-step.js";
+import { removeStory } from "../core/remove-story.js";
+import { listStories } from "../core/list-stories.js";
+import { getStory } from "../core/get-story.js";
 import { CommandError } from "../core/errors.js";
 import { WebSocketHub } from "./websocket.js";
 import type { ServerEvent } from "../shared/types.js";
@@ -71,6 +80,12 @@ const COMMANDS: Record<string, { status: number; run: Runner }> = {
   "add-tag": { status: 201, run: addTag },
   "update-tag": { status: 200, run: updateTag as Runner },
   "delete-tag": { status: 200, run: deleteTag },
+  "add-story": { status: 201, run: addStory },
+  "change-story-description": { status: 200, run: changeStoryDescription },
+  "add-step": { status: 201, run: addStep },
+  "update-step": { status: 200, run: updateStep },
+  "remove-step": { status: 200, run: removeStep },
+  "remove-story": { status: 200, run: removeStory },
 };
 
 const ERROR_STATUS: Record<CommandError["code"], number> = {
@@ -101,6 +116,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const hub = new WebSocketHub();
   // One long-lived index: queries only re-read files whose mtime/size changed.
   const index = new ArtifactIndex(root);
+  const storyIndex = new StoryIndex(root);
 
   const server = createServer(async (req, res) => {
     try {
@@ -121,6 +137,34 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       if (pathname === "/api/tags") {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
         return sendJson(res, 200, await listTags(root));
+      }
+      if (pathname === "/api/stories" || pathname.startsWith("/api/stories/")) {
+        if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
+        try {
+          if (pathname === "/api/stories") {
+            return sendJson(res, 200, await listStories(storyIndex));
+          }
+          // id is <category>/<name> — everything after /api/stories/
+          const id = pathname.slice("/api/stories/".length);
+          return sendJson(res, 200, await getStory(storyIndex, { id }));
+        } catch (err) {
+          if (err instanceof CommandError) return sendJson(res, ERROR_STATUS[err.code], { error: err.message });
+          throw err;
+        }
+      }
+      if (pathname === "/api/stories" || pathname.startsWith("/api/stories/")) {
+        if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
+        try {
+          if (pathname === "/api/stories") {
+            return sendJson(res, 200, await listStories(storyIndex));
+          }
+          // id is <category>/<name> — everything after /api/stories/
+          const id = decodeURIComponent(pathname.slice("/api/stories/".length));
+          return sendJson(res, 200, await getStory(storyIndex, { id }));
+        } catch (err) {
+          if (err instanceof CommandError) return sendJson(res, ERROR_STATUS[err.code], { error: err.message });
+          throw err;
+        }
       }
       if (pathname === "/api/artifacts" || pathname.startsWith("/api/artifacts/")) {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
