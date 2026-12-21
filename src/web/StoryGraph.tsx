@@ -319,7 +319,6 @@ const EdgeLayer = memo(function EdgeLayer({
   const [edges, setEdges] = useState<EdgeShape[]>([]);
 
   useLayoutEffect(() => {
-
     const el = graphEl;
     if (!el) return;
 
@@ -503,6 +502,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
   const [pickingStart, setPickingStart] = useState(false);
   const [pickingNext, setPickingNext] = useState(false);
   const [addingBusy, setAddingBusy] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
 
   const focusStep = selection.type === "step" ? selection.index : null;
 
@@ -576,6 +576,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
   // On first load: if no steps, show picker immediately.
   useEffect(() => {
     if (steps.length === 0) setPickingStart(true);
+    if (steps.length > 0) setIsLoaded(true);
   }, [story.id]); // only on story change, not on every step add
 
   // ── Stable callbacks ──────────────────────────────────────────────────────
@@ -790,7 +791,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
             ) : null}
           </div>
         </div>
-        <EdgeLayer
+        {graphRef.current && <EdgeLayer
           graphEl={graphRef.current}
           showStart={showStart}
           prevSlug={prevStep?.artifactSlug ?? null}
@@ -798,7 +799,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
           nextSlug={nextStep?.artifactSlug ?? (candidates.length > 0 ? candidates[0]!.artifact.slug : null)}
           prevLabel={prevLabel}
           nextLabel={nextLabel}
-        />
+        />}
       </div>
 
       {pickingNext && focusedArtifact && (
