@@ -708,16 +708,19 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
   const focusedArtifact = currentStep ? bySlug.get(currentStep.artifactSlug) ?? null : null;
 
   // Outgoing neighbors of the focused artifact (for candidate display when no next step).
-  const candidatesSig = useMemo(
-    () =>
-      focusedArtifact
-        ? focusedArtifact.relationships
-            .filter((r) => r.direction === "outgoing" && r.exists)
-            .map((r) => `${r.slug}\u0002${r.label}`)
-            .join("\u0001")
-        : "",
-    [focusedArtifact],
-  );
+  const candidatesSig = useMemo(() => {
+    if (!focusedArtifact || nextStep) return "";
+    return focusedArtifact.relationships
+      .filter((r) => r.direction === "outgoing" && r.exists)
+      .map((r) => {
+        const target = bySlug.get(r.slug);
+        return target
+          ? `${r.slug}\u0002${r.label}\u0002${target.name}\u0002${target.type}\u0002${target.version}`
+          : "";
+      })
+      .filter(Boolean)
+      .join("\u0001");
+  }, [focusedArtifact, nextStep, bySlug]);
 
   const candidates = useSignatureMemo(candidatesSig, () => {
     if (!focusedArtifact || nextStep) return [] as { artifact: ArtifactSummary; label: string }[];

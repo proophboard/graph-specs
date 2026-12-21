@@ -16,6 +16,7 @@ import { useData } from "./data";
 import { navigate } from "./route";
 import { StoryGraph, type StorySelection } from "./StoryGraph";
 import { StorySidebar } from "./StorySidebar";
+import { NewArtifactDialog } from "./NewArtifactDialog";
 import { useSidebarResize } from "./useSidebarResize";
 import { MarkdownPanel, type MarkdownPanelHandle } from "./MarkdownPanel";
 import { TypeBadge, TypeChip } from "./icons";
@@ -29,7 +30,7 @@ interface StepArtifactSidebarProps {
 }
 
 function StepArtifactSidebar({ artifactSlug, panelRef, onFocusGraph }: StepArtifactSidebarProps) {
-  const { version, bySlug, typeFor, tagConfigFor } = useData();
+  const { version, bySlug, typeFor, tagConfigFor, refresh } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { width, resizing, onMouseDown } = useSidebarResize();
@@ -50,10 +51,10 @@ function StepArtifactSidebar({ artifactSlug, panelRef, onFocusGraph }: StepArtif
     return () => window.removeEventListener("keydown", onKey);
   }, [onFocusGraph]);
 
+  // Reload whenever the data changed (our own saves, other processes), keeping
+  // the existing detail mounted so an open edit isn't reset by an autosave refresh.
   useEffect(() => {
     let alive = true;
-    setDetail(null);
-    setLoadError(null);
     api.getArtifact(artifactSlug).then(
       (d) => { if (alive) { setDetail(d); setLoadError(null); } },
       (e) => { if (alive) setLoadError(errorMessage(e)); },
@@ -93,7 +94,7 @@ function StepArtifactSidebar({ artifactSlug, panelRef, onFocusGraph }: StepArtif
             tagConfigFor={tagConfigFor}
             isKnown={isKnown}
             onOpenArtifact={(s) => { window.location.hash = `#/artifacts/${encodeURIComponent(s)}`; }}
-            onSaved={() => {}}
+            onSaved={() => void refresh()}
           />
         )}
       </div>
@@ -113,6 +114,19 @@ export function StoryView({ storyId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selection, setSelection] = useState<StorySelection>({ type: "start" });
+  const [creatingArtifact, setCreatingArtifact] = useState(false);
+
+  // Alt+N opens the new artifact dialog, matching ArtifactsView.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === "n" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        setCreatingArtifact(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Track the story id whose data is currently loaded so we can reset selection on navigation.
   const loadedId = useRef<string | null>(null);
@@ -121,7 +135,13 @@ export function StoryView({ storyId }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // Only show the full-view loader when switching to a different story;
+    // background refreshes on version bumps must keep the graph and sidebars
+    // (including an open Monaco edit session) mounted.
+    if (loadedId.current !== storyId) {
+      setLoading(true);
+      setStory(null);
+    }
     setError(null);
     api
       .getStory(storyId)
@@ -219,6 +239,12 @@ export function StoryView({ storyId }: Props) {
           artifactSlug={selectedStep.artifactSlug}
           panelRef={artifactPanelRef}
           onFocusGraph={handleFocusGraph}
+        />
+      )}
+      {creatingArtifact && (
+        <NewArtifactDialog
+          onCreated={() => {}}
+          onClose={() => setCreatingArtifact(false)}
         />
       )}
     </div>
