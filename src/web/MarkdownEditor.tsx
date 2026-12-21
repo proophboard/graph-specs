@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, forwardRef } from "react";
 import { createPortal } from "react-dom";
 import { artifactLinkMarkdown } from "../shared/artifact-link";
 import { ArtifactAutocomplete, type ArtifactAutocompleteHandle, type ArtifactPick } from "./ArtifactAutocomplete";
 import { parseArtifactTrigger } from "./artifact-autocomplete";
 import { applyMonacoTheme, monaco } from "./monaco";
+import { registerMarkdownWithEmbeddedLanguages } from "./markdownEmbeddedLanguage";
+import { registerMarkdownListContinuation } from "./markdownListContinuation";
 import { NewArtifactDialog } from "./NewArtifactDialog";
 import { useTheme } from "./theme";
 
@@ -15,6 +17,17 @@ export interface MarkdownEditorProps {
   replacement: { n: number; text: string };
   onChange: (text: string) => void;
   onSave: () => void;
+  /** Called when Ctrl+K is pressed — host opens the link insert dialog. */
+  onLinkShortcut?: () => void;
+}
+
+export interface MarkdownEditorHandle {
+  /** Jump the editor cursor to the given 1-based line and focus. */
+  jumpToLine: (line: number) => void;
+  /** Get the underlying Monaco editor instance (e.g. for ToC scroll-spy). */
+  getEditor: () => monaco.editor.IStandaloneCodeEditor | null;
+  /** Insert `before` + selected text + `after` at the current selection. */
+  insertMarkdown: (before: string, after?: string) => void;
 }
 
 interface EditRange {
@@ -32,224 +45,327 @@ interface PopupState {
 }
 
 /**
- * Monaco, markdown mode. Lazy loaded (see MarkdownPanel), because Monaco is big.
+ * Monaco markdown editor (lazy-loaded by MarkdownPanel).
  *
- * Artifact autocomplete: the same mechanism as prooph board's @mention / ::: element autocomplete
- * (RightSidebarContent): a React popup instead of Monaco's suggest widget. On every content change the text from
- * the start of the current line to the cursor is matched against the trigger; the editor's onKeyDown forwards
- * arrows / Enter / Escape to the popup while it is open; blur closes it.
+ * Features added over the original PoC version:
+ * - "markdown-embedded" language with syntax-highlighted fenced code blocks.
+ * - Markdown list continuation (Enter / Tab / Shift+Tab).
+ * - Keyboard shortcuts: Ctrl+B bold, Ctrl+I italic, Ctrl+K link dialog,
+ *   Ctrl+Shift+C code block, Alt+T table.
+ * - Exposes a handle (via forwardRef) so MarkdownPanel can jump to lines and
+ *   wire up the ToC scroll-spy.
  */
-export default function MarkdownEditor({ initialValue, line, replacement, onChange, onSave }: MarkdownEditorProps) {
-  const host = useRef<HTMLDivElement>(null);
-  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-  const handlers = useRef({ onChange, onSave });
-  handlers.current = { onChange, onSave };
-  const { effective } = useTheme();
+const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
+  function MarkdownEditor({ initialValue, line, replacement, onChange, onSave, onLinkShortcut }, ref) {
+    const host = useRef<HTMLDivElement>(null);
+    const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+    const handlers = useRef({ onChange, onSave, onLinkShortcut });
+    handlers.current = { onChange, onSave, onLinkShortcut };
+    const { effective } = useTheme();
 
-  const [popup, setPopup] = useState<PopupState | null>(null);
-  const popupRef = useRef<ArtifactAutocompleteHandle | null>(null);
-  const popupStateRef = useRef<PopupState | null>(null);
-  // Escape dismisses one trigger ("line:column" of its "/"); typing on does not reopen it, a new trigger does.
-  const dismissedRef = useRef<string | null>(null);
-  // "New artifact" from the popup: the dialog replaces the trigger range once the artifact exists.
-  const [creating, setCreating] = useState<{ range: EditRange; name: string; type: string | undefined } | null>(null);
-  // Link to insert once the create dialog has closed (while it is open, the editor is inert and cannot take focus).
-  const pendingLink = useRef<{ range: EditRange; name: string; slug: string } | null>(null);
+    const [popup, setPopup] = useState<PopupState | null>(null);
+    const popupRef = useRef<ArtifactAutocompleteHandle | null>(null);
+    const popupStateRef = useRef<PopupState | null>(null);
+    const dismissedRef = useRef<string | null>(null);
+    const [creating, setCreating] = useState<{ range: EditRange; name: string; type: string | undefined } | null>(null);
+    const pendingLink = useRef<{ range: EditRange; name: string; slug: string } | null>(null);
 
-  useEffect(() => {
-    popupStateRef.current = popup;
-  }, [popup]);
+    useEffect(() => {
+      popupStateRef.current = popup;
+    }, [popup]);
 
-  useEffect(() => {
-    const editor = monaco.editor.create(host.current!, {
-      value: initialValue,
-      language: "markdown",
-      theme: applyMonacoTheme(effective),
-      automaticLayout: true,
-      wordWrap: "on",
-      minimap: { enabled: false },
-      lineNumbers: "on",
-      scrollBeyondLastLine: false,
-      renderLineHighlight: "line",
-      fontSize: 13,
-      fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-      padding: { top: 8, bottom: 8 },
-      tabSize: 2,
-      // everything that needs a language service or hover widgets is off: this is a plain text editor
-      quickSuggestions: false,
-      suggestOnTriggerCharacters: false,
-      occurrencesHighlight: "off",
-      links: false,
-    });
-    editorRef.current = editor;
-    const model = editor.getModel()!;
-    const target = Math.min(Math.max(line, 1), model.getLineCount());
-    editor.setPosition({ lineNumber: target, column: model.getLineMaxColumn(target) });
-    editor.focus();
-    // two frames: the first lets the layout settle, the second scrolls
-    requestAnimationFrame(() => requestAnimationFrame(() => editor.revealLineInCenter(target)));
-
-    const subs: monaco.IDisposable[] = [];
-    subs.push(editor.onDidChangeModelContent(() => handlers.current.onChange(editor.getValue())));
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => handlers.current.onSave());
-
-    // Artifact autocomplete: only the current line up to the cursor decides.
-    subs.push(
-      editor.onDidChangeModelContent(() => {
-        const position = editor.getPosition();
-        const m = editor.getModel();
-        if (!position || !m) return;
-        const textUntilPosition = m.getValueInRange({
-          startLineNumber: position.lineNumber,
-          startColumn: 1,
-          endLineNumber: position.lineNumber,
-          endColumn: position.column,
-        });
-        const trigger = parseArtifactTrigger(textUntilPosition);
-        const key = trigger ? `${position.lineNumber}:${trigger.start}` : null;
-        if (key !== dismissedRef.current) dismissedRef.current = null;
-        if (!trigger || key === dismissedRef.current) {
-          if (popupStateRef.current !== null) setPopup(null);
-          return;
-        }
-        const cursorCoords = editor.getScrolledVisiblePosition(position);
-        const editorDomNode = editor.getDomNode();
-        if (!editorDomNode || !cursorCoords) return;
-        const editorRect = editorDomNode.getBoundingClientRect();
-        setPopup((prev) => {
-          const next: PopupState = {
-            query: trigger.query,
-            position: {
-              top: cursorCoords.top + editorRect.top + 20,
-              left: cursorCoords.left + editorRect.left,
-            },
-            range: {
-              startLineNumber: position.lineNumber,
-              startColumn: trigger.start + 1,
-              endLineNumber: position.lineNumber,
-              endColumn: position.column,
-            },
-          };
-          // Only update if something changed to avoid unnecessary re-renders
-          if (prev?.query === next.query && prev.position.top === next.position.top && prev.range.endColumn === next.range.endColumn) {
-            return prev;
-          }
-          return next;
-        });
-      }),
-    );
-
-    // Keyboard navigation while the popup is open
-    subs.push(
-      editor.onKeyDown((e) => {
-        const handle = popupRef.current;
-        if (popupStateRef.current === null || !handle) return;
-        if (e.keyCode === monaco.KeyCode.Escape) {
-          const { range } = popupStateRef.current;
-          dismissedRef.current = `${range.startLineNumber}:${range.startColumn - 1}`;
-          setPopup(null);
-          e.preventDefault();
-          e.stopPropagation();
-          e.browserEvent.stopImmediatePropagation();
-        } else if (e.keyCode === monaco.KeyCode.UpArrow) {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = handle.getSelectedIndex();
-          const count = handle.getFilteredCount();
-          if (count > 0) handle.setSelectedIndex(idx > 0 ? idx - 1 : count - 1);
-        } else if (e.keyCode === monaco.KeyCode.DownArrow) {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = handle.getSelectedIndex();
-          const count = handle.getFilteredCount();
-          if (count > 0) handle.setSelectedIndex((idx + 1) % count);
-        } else if (e.keyCode === monaco.KeyCode.Enter) {
-          e.preventDefault();
-          e.stopPropagation();
-          handle.selectCurrent();
-        }
-      }),
-    );
-
-    // Close the popup when the editor loses focus
-    subs.push(editor.onDidBlurEditorWidget(() => setPopup(null)));
-
-    return () => {
-      subs.forEach((s) => s.dispose());
-      editor.dispose();
-      editorRef.current = null;
-    };
-    // The editor is created once per mount; later changes arrive through the effects below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    applyMonacoTheme(effective);
-  }, [effective]);
-
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (replacement.n > 0 && editor && editor.getValue() !== replacement.text) editor.setValue(replacement.text);
-  }, [replacement]);
-
-  /** Replaces `range` with a link to the artifact and puts the cursor into the (empty) relationship label. */
-  const insertLink = useCallback((range: EditRange, name: string, slug: string) => {
-    const editor = editorRef.current;
-    const model = editor?.getModel();
-    if (!editor || !model) return;
-    const link = artifactLinkMarkdown(name, slug);
-    model.applyEdits([
-      {
-        range: new monaco.Range(range.startLineNumber, range.startColumn, range.endLineNumber, range.endColumn),
-        text: link.text,
+    // --- Imperative handle ------------------------------------------------
+    useImperativeHandle(ref, () => ({
+      jumpToLine(targetLine: number) {
+        const editor = editorRef.current;
+        if (!editor) return;
+        const model = editor.getModel();
+        if (!model) return;
+        const clamped = Math.min(Math.max(targetLine, 1), model.getLineCount());
+        editor.setPosition({ lineNumber: clamped, column: 1 });
+        editor.focus();
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => editor.revealLineInCenter(clamped)),
+        );
       },
-    ]);
-    editor.focus();
-    editor.setPosition({ lineNumber: range.startLineNumber, column: range.startColumn + link.cursor });
-  }, []);
+      getEditor() {
+        return editorRef.current;
+      },
+      insertMarkdown(before: string, after = "") {
+        insertMarkdownInEditor(before, after);
+      },
+    }));
 
-  // Runs after the commit that unmounted (and thereby closed) the dialog; one frame later the browser has finished
-  // its own focus restoration, so our focus and cursor position stick.
-  useEffect(() => {
-    if (creating || !pendingLink.current) return;
-    const { range, name, slug } = pendingLink.current;
-    pendingLink.current = null;
-    const frame = requestAnimationFrame(() => insertLink(range, name, slug));
-    return () => cancelAnimationFrame(frame);
-  }, [creating, insertLink]);
+    // --- insertMarkdown helper (stable closure over editorRef) ------------
+    const insertMarkdownInEditor = useCallback((before: string, after = "") => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      const selection = editor.getSelection();
+      if (!selection) return;
+      const model = editor.getModel();
+      if (!model) return;
+      const selectedText = model.getValueInRange(selection);
+      const newText = before + selectedText + after;
+      editor.executeEdits("", [{ range: selection, text: newText }]);
+      // Place cursor after the inserted text (or inside the wrapping markers).
+      const newEndCol = selection.startColumn + newText.length;
+      editor.setPosition({ lineNumber: selection.startLineNumber, column: newEndCol });
+      editor.focus();
+    }, []);
 
-  const handleSelect = useCallback(
-    (pick: ArtifactPick) => {
-      const state = popupStateRef.current;
-      if (!state) return;
-      setPopup(null);
-      if (pick.kind === "artifact") insertLink(state.range, pick.artifact.name, pick.artifact.slug);
-      else setCreating({ range: state.range, name: pick.name, type: pick.type });
-    },
-    [insertLink],
-  );
+    // --- Editor mount ------------------------------------------------------
+    useEffect(() => {
+      // Register the embedded-language tokenizer once (idempotent).
+      registerMarkdownWithEmbeddedLanguages(monaco);
 
-  return (
-    <>
-      <div className="md-editor" ref={host} aria-label="Markdown editor" />
-      {popup &&
-        createPortal(
-          <ArtifactAutocomplete ref={popupRef} query={popup.query} position={popup.position} onSelect={handleSelect} />,
-          document.body,
+      const editor = monaco.editor.create(host.current!, {
+        value: initialValue,
+        language: "markdown-embedded",
+        theme: applyMonacoTheme(effective),
+        automaticLayout: true,
+        wordWrap: "on",
+        minimap: { enabled: false },
+        lineNumbers: "on",
+        scrollBeyondLastLine: false,
+        renderLineHighlight: "line",
+        fontSize: 13,
+        fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        padding: { top: 8, bottom: 8 },
+        tabSize: 2,
+        quickSuggestions: false,
+        suggestOnTriggerCharacters: false,
+        occurrencesHighlight: "off",
+        links: false,
+      });
+      editorRef.current = editor;
+
+      const model = editor.getModel()!;
+      const target = Math.min(Math.max(line, 1), model.getLineCount());
+      editor.setPosition({ lineNumber: target, column: model.getLineMaxColumn(target) });
+      editor.focus();
+      requestAnimationFrame(() => requestAnimationFrame(() => editor.revealLineInCenter(target)));
+
+      // List continuation (Enter / Tab / Shift+Tab on list lines).
+      const disposeListContinuation = registerMarkdownListContinuation(editor);
+
+      const subs: monaco.IDisposable[] = [];
+
+      subs.push(editor.onDidChangeModelContent(() => handlers.current.onChange(editor.getValue())));
+
+      // Ctrl+S — save.
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => handlers.current.onSave());
+
+      // --- Formatting shortcuts -------------------------------------------
+      subs.push(
+        editor.onKeyDown((e) => {
+          // Bold — Ctrl/Cmd+B
+          if ((e.ctrlKey || e.metaKey) && e.keyCode === monaco.KeyCode.KeyB && !e.shiftKey && !e.altKey) {
+            e.preventDefault();
+            e.browserEvent.preventDefault();
+            insertMarkdownInEditor("**", "**");
+            return;
+          }
+          // Italic — Ctrl/Cmd+I
+          if ((e.ctrlKey || e.metaKey) && e.keyCode === monaco.KeyCode.KeyI && !e.shiftKey && !e.altKey) {
+            e.preventDefault();
+            e.browserEvent.preventDefault();
+            insertMarkdownInEditor("*", "*");
+            return;
+          }
+          // Link dialog — Ctrl/Cmd+K
+          if ((e.ctrlKey || e.metaKey) && e.keyCode === monaco.KeyCode.KeyK && !e.shiftKey && !e.altKey) {
+            e.preventDefault();
+            e.browserEvent.preventDefault();
+            handlers.current.onLinkShortcut?.();
+            return;
+          }
+          // Code block — Ctrl/Cmd+Shift+C
+          if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.keyCode === monaco.KeyCode.KeyC && !e.altKey) {
+            e.preventDefault();
+            e.browserEvent.preventDefault();
+            insertMarkdownInEditor("```\n", "\n```");
+            return;
+          }
+          // Table — Alt+T
+          if (e.altKey && e.keyCode === monaco.KeyCode.KeyT && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+            e.preventDefault();
+            e.browserEvent.preventDefault();
+            insertMarkdownInEditor(
+              "| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n",
+            );
+            return;
+          }
+        }),
+      );
+
+      // --- Artifact autocomplete -----------------------------------------
+      subs.push(
+        editor.onDidChangeModelContent(() => {
+          const position = editor.getPosition();
+          const m = editor.getModel();
+          if (!position || !m) return;
+          const textUntilPosition = m.getValueInRange({
+            startLineNumber: position.lineNumber,
+            startColumn: 1,
+            endLineNumber: position.lineNumber,
+            endColumn: position.column,
+          });
+          const trigger = parseArtifactTrigger(textUntilPosition);
+          const key = trigger ? `${position.lineNumber}:${trigger.start}` : null;
+          if (key !== dismissedRef.current) dismissedRef.current = null;
+          if (!trigger || key === dismissedRef.current) {
+            if (popupStateRef.current !== null) setPopup(null);
+            return;
+          }
+          const cursorCoords = editor.getScrolledVisiblePosition(position);
+          const editorDomNode = editor.getDomNode();
+          if (!editorDomNode || !cursorCoords) return;
+          const editorRect = editorDomNode.getBoundingClientRect();
+          setPopup((prev) => {
+            const next: PopupState = {
+              query: trigger.query,
+              position: {
+                top: cursorCoords.top + editorRect.top + 20,
+                left: cursorCoords.left + editorRect.left,
+              },
+              range: {
+                startLineNumber: position.lineNumber,
+                startColumn: trigger.start + 1,
+                endLineNumber: position.lineNumber,
+                endColumn: position.column,
+              },
+            };
+            if (
+              prev?.query === next.query &&
+              prev.position.top === next.position.top &&
+              prev.range.endColumn === next.range.endColumn
+            ) {
+              return prev;
+            }
+            return next;
+          });
+        }),
+      );
+
+      // Keyboard navigation while the autocomplete popup is open.
+      subs.push(
+        editor.onKeyDown((e) => {
+          const handle = popupRef.current;
+          if (popupStateRef.current === null || !handle) return;
+          if (e.keyCode === monaco.KeyCode.Escape) {
+            const { range } = popupStateRef.current;
+            dismissedRef.current = `${range.startLineNumber}:${range.startColumn - 1}`;
+            setPopup(null);
+            e.preventDefault();
+            e.stopPropagation();
+            e.browserEvent.stopImmediatePropagation();
+          } else if (e.keyCode === monaco.KeyCode.UpArrow) {
+            e.preventDefault();
+            e.stopPropagation();
+            const idx = handle.getSelectedIndex();
+            const count = handle.getFilteredCount();
+            if (count > 0) handle.setSelectedIndex(idx > 0 ? idx - 1 : count - 1);
+          } else if (e.keyCode === monaco.KeyCode.DownArrow) {
+            e.preventDefault();
+            e.stopPropagation();
+            const idx = handle.getSelectedIndex();
+            const count = handle.getFilteredCount();
+            if (count > 0) handle.setSelectedIndex((idx + 1) % count);
+          } else if (e.keyCode === monaco.KeyCode.Enter) {
+            e.preventDefault();
+            e.stopPropagation();
+            handle.selectCurrent();
+          }
+        }),
+      );
+
+      subs.push(editor.onDidBlurEditorWidget(() => setPopup(null)));
+
+      return () => {
+        disposeListContinuation();
+        subs.forEach((s) => s.dispose());
+        editor.dispose();
+        editorRef.current = null;
+      };
+      // Created once per mount; later changes arrive through effects below.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(() => {
+      applyMonacoTheme(effective);
+    }, [effective]);
+
+    useEffect(() => {
+      const editor = editorRef.current;
+      if (replacement.n > 0 && editor && editor.getValue() !== replacement.text) {
+        editor.setValue(replacement.text);
+      }
+    }, [replacement]);
+
+    // --- Artifact link insertion ------------------------------------------
+    const insertLink = useCallback((range: EditRange, name: string, slug: string) => {
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      if (!editor || !model) return;
+      const link = artifactLinkMarkdown(name, slug);
+      model.applyEdits([
+        {
+          range: new monaco.Range(range.startLineNumber, range.startColumn, range.endLineNumber, range.endColumn),
+          text: link.text,
+        },
+      ]);
+      editor.focus();
+      editor.setPosition({ lineNumber: range.startLineNumber, column: range.startColumn + link.cursor });
+    }, []);
+
+    useEffect(() => {
+      if (creating || !pendingLink.current) return;
+      const { range, name, slug } = pendingLink.current;
+      pendingLink.current = null;
+      const frame = requestAnimationFrame(() => insertLink(range, name, slug));
+      return () => cancelAnimationFrame(frame);
+    }, [creating, insertLink]);
+
+    const handleSelect = useCallback(
+      (pick: ArtifactPick) => {
+        const state = popupStateRef.current;
+        if (!state) return;
+        setPopup(null);
+        if (pick.kind === "artifact") insertLink(state.range, pick.artifact.name, pick.artifact.slug);
+        else setCreating({ range: state.range, name: pick.name, type: pick.type });
+      },
+      [insertLink],
+    );
+
+    return (
+      <>
+        <div className="md-editor" ref={host} aria-label="Markdown editor" />
+        {popup &&
+          createPortal(
+            <ArtifactAutocomplete
+              ref={popupRef}
+              query={popup.query}
+              position={popup.position}
+              onSelect={handleSelect}
+            />,
+            document.body,
+          )}
+        {creating && (
+          <NewArtifactDialog
+            initialName={creating.name}
+            initialType={creating.type}
+            onCreated={(artifact) => {
+              pendingLink.current = { range: creating.range, name: artifact.name, slug: artifact.slug };
+            }}
+            onClose={() => {
+              setCreating(null);
+              if (!pendingLink.current) requestAnimationFrame(() => editorRef.current?.focus());
+            }}
+          />
         )}
-      {creating && (
-        <NewArtifactDialog
-          initialName={creating.name}
-          initialType={creating.type}
-          onCreated={(artifact) => {
-            pendingLink.current = { range: creating.range, name: artifact.name, slug: artifact.slug };
-          }}
-          onClose={() => {
-            setCreating(null);
-            if (!pendingLink.current) requestAnimationFrame(() => editorRef.current?.focus());
-          }}
-        />
-      )}
-    </>
-  );
-}
+      </>
+    );
+  },
+);
+
+export default MarkdownEditor;

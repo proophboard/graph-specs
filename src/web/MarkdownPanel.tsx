@@ -1,30 +1,57 @@
-import { createElement, forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  createElement,
+  forwardRef,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Pencil, Save } from "lucide-react";
+import rehypeRaw from "rehype-raw";
+import type { Plugin } from "unified";
+import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
+import { vscDarkPlus, vs } from "react-syntax-highlighter/dist/esm/styles/prism";
+import {
+  Bold,
+  Check,
+  CheckSquare,
+  Code,
+  Copy,
+  Italic,
+  Link,
+  List,
+  Pencil,
+  Quote,
+  Save,
+  Strikethrough,
+  Table,
+  X,
+} from "lucide-react";
 import { api, errorMessage } from "./api";
 import { TagBadge } from "./icons";
 import { useToast } from "./toast";
-import { navigate } from "./route";
 import type { TagConfigEntry } from "./data";
 import type { Root, Text } from "mdast";
 import type { Element as HastElement } from "hast";
+import { TableOfContents, extractHeadings, type TocHeading } from "./TableOfContents";
+import type { MarkdownEditorHandle } from "./MarkdownEditor";
+import { useTheme } from "./theme";
 
-// ── Remark plugin: replace #Hashtag tokens in text nodes with custom inline nodes ──────────────
+// ── Remark plugin: replace #Hashtag tokens in text nodes ────────────────────
 
 const HASHTAG_RE = /(?<![A-Za-z0-9_])#([A-Za-z_][A-Za-z0-9_]*)/g;
 
-/** Custom mdast node representing a parsed #hashtag. */
 interface HashtagNode {
   type: "hashtag";
   name: string;
 }
 
-/**
- * Remark plugin that walks every `text` node (skipping code) and splits `#Word`
- * occurrences into `hashtag` mdast nodes. A remarkRehype handler then converts
- * them to hast `<hashtag>` elements, which react-markdown maps to `TagBadge`.
- */
 function remarkHashtags() {
   return (tree: Root) => {
     visitParents(tree as unknown as { children?: unknown[] });
@@ -62,11 +89,6 @@ function splitHashtags(text: string): (Text | HashtagNode)[] {
   return result.length ? result : [{ type: "text", value: text } as Text];
 }
 
-/**
- * remark-rehype handler for the custom `hashtag` mdast node type.
- * Emits a hast element with tagName "hashtag" and the name as a property,
- * which react-markdown then maps to the `TagBadge` component via the components prop.
- */
 const hashtagHandler = (_state: unknown, node: HashtagNode): HastElement => ({
   type: "element",
   tagName: "hashtag",
@@ -74,19 +96,85 @@ const hashtagHandler = (_state: unknown, node: HashtagNode): HastElement => ({
   children: [],
 });
 
+// ── Rehype plugin: stamp task-list checkboxes with sequential indices ────────
+
+const rehypeTaskListIndices: Plugin = () => (tree) => {
+  let taskIndex = 0;
+  const visit = (node: any) => {
+    if (node.type === "element" && node.tagName === "input" && node.properties?.type === "checkbox") {
+      node.properties["data-task-index"] = taskIndex++;
+    }
+    if (node.type === "element" && node.tagName === "li") {
+      const hasCheckbox = node.children?.some(
+        (c: any) => c.type === "element" && c.tagName === "input" && c.properties?.type === "checkbox",
+      );
+      if (hasCheckbox) node.properties["data-task-item"] = "true";
+    }
+    if (node.type === "element" && node.tagName === "ul") {
+      const hasTaskItem = node.children?.some(
+        (c: any) => c.type === "element" && c.tagName === "li" && c.properties?.["data-task-item"],
+      );
+      if (hasTaskItem) node.properties["data-task-list"] = "true";
+    }
+    node.children?.forEach(visit);
+  };
+  visit(tree);
+};
+
+// ── CodeBlockWithCopy ────────────────────────────────────────────────────────
+
+interface CodeBlockWithCopyProps {
+  language: string;
+  orgLanguage: string;
+  code: string;
+  dark: boolean;
+}
+
+function CodeBlockWithCopy({ language, orgLanguage, code, dark }: CodeBlockWithCopyProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(`\`\`\`${orgLanguage}\n${code}\n\`\`\``);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard unavailable
+    }
+  };
+
+  return (
+    <div className="code-block-wrap">
+      <SyntaxHighlighter
+        language={language}
+        style={dark ? vscDarkPlus : vs}
+        customStyle={{ margin: 0, fontSize: "13px", padding: "12px", paddingRight: "48px", borderRadius: "6px" }}
+      >
+        {code}
+      </SyntaxHighlighter>
+      <button type="button" className="code-copy-btn" onClick={handleCopy} title={copied ? "Copied!" : "Copy code"}>
+        {copied ? <Check size={14} className="code-copy-ok" /> : <Copy size={14} />}
+      </button>
+    </div>
+  );
+}
+
+// ── Lazy editor ─────────────────────────────────────────────────────────────
+
 const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
 
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
 const AUTOSAVE_MS = 800;
-/** The server trims trailing whitespace, so compare without it. */
 const norm = (text: string) => text.replace(/\s+$/, "");
 const ARTIFACT_HREF = /^\/artifacts\/([^/?#\s]+)$/;
 
+const TABLE_SNIPPET =
+  "| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n";
+const TASK_LIST_SNIPPET = "- [ ] Task\n- [ ] Another task\n- [x] Completed task\n";
+
 const BLOCKS = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "pre", "blockquote", "table", "tr"] as const;
 
-/**
- * Block elements get the source line they start at (from the markdown AST), so a double-click in the rendered
- * view can open the editor on exactly that line.
- */
 function lineAwareComponents(): Components {
   const components: Record<string, unknown> = {};
   for (const tag of BLOCKS) {
@@ -96,7 +184,6 @@ function lineAwareComponents(): Components {
   return components as Components;
 }
 
-/** Line of the markdown source that belongs to the clicked element: nearest block with a known position. */
 export function lineOfClick(target: EventTarget | null, root: HTMLElement): number {
   let el = target instanceof Element ? target : null;
   while (el && el !== root) {
@@ -107,51 +194,67 @@ export function lineOfClick(target: EventTarget | null, root: HTMLElement): numb
   return 1;
 }
 
+// ── Public types ─────────────────────────────────────────────────────────────
+
 export interface MarkdownPanelHandle {
-  /** Start editing (focus the Monaco editor). */
   startEditing: () => void;
-  /** True while the editor is mounted. */
   isEditing: () => boolean;
-  /** Move focus to the Edit button (for keyboard return after Ctrl+D). */
   focusEditButton: () => void;
 }
 
 interface Props {
   slug: string;
-  /** Markdown body as stored on disk. */
   content: string;
-  /** Looks up a tag config by name (case-insensitive). */
   tagConfigFor: (name: string) => TagConfigEntry | undefined;
-  /** Called after content was saved. */
   onSaved: () => void;
-  /** Link target of the form /artifacts/<slug>. */
   onOpenArtifact: (slug: string) => void;
   isKnown: (slug: string) => boolean;
 }
 
-/**
- * Markdown view and editor of one artifact. View mode renders the markdown; double-click (on the line you clicked)
- * or the Edit button switches to Monaco. Changes are saved automatically while typing; Save (or Ctrl+S) saves
- * right away and returns to the view. Mount one per artifact (key by slug): leaving flushes unsaved changes.
- */
+// ── Component ────────────────────────────────────────────────────────────────
+
 export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function MarkdownPanel(
   { slug, content, tagConfigFor, onSaved, onOpenArtifact, isKnown }: Props,
   ref: React.ForwardedRef<MarkdownPanelHandle>,
 ) {
   const toast = useToast();
+  const { effective: theme } = useTheme();
+  const dark = theme === "dark";
+
   const [editing, setEditing] = useState(false);
   const [startLine, setStartLine] = useState(1);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [diskChanged, setDiskChanged] = useState(false);
   const [replacement, setReplacement] = useState({ n: 0, text: "" });
 
+  // ToC
+  const [tocOpen, setTocOpen] = useState(false);
+  const [activeTocIndex, setActiveTocIndex] = useState(0);
+  const isScrollingToHeadingRef = useRef(false);
+
+  // Link insert dialog (opened by toolbar button or Ctrl+K)
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const linkInputRef = useRef<HTMLInputElement>(null);
+
+  // Image fullscreen dialog
+  const [fullscreenSrc, setFullscreenSrc] = useState<string | null>(null);
+
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const editorHandle = useRef<MarkdownEditorHandle | null>(null);
   const draft = useRef(content);
-  const onDisk = useRef(norm(content)); // what we know to be stored
+  const onDisk = useRef(norm(content));
   const chain = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const callbacks = useRef({ onSaved, toast });
   callbacks.current = { onSaved, toast };
+  const mdViewRef = useRef<HTMLDivElement>(null);
+
+  // Headings derived from draft content (updated on every onChange to keep ToC in sync while editing).
+  const [draftContent, setDraftContent] = useState(content);
+  const tocHeadings = useMemo(() => extractHeadings(draftContent), [draftContent]);
+
+  // ── Save / flush ──────────────────────────────────────────────────────────
 
   const save = useCallback(
     (text: string) => {
@@ -178,7 +281,6 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
     return save(draft.current);
   }, [save]);
 
-  // Leaving the artifact (or the page) must not lose the last keystrokes.
   useEffect(() => {
     const onHide = () => void flush();
     window.addEventListener("pagehide", onHide);
@@ -188,11 +290,11 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
     };
   }, [flush]);
 
-  // Content from the server: show it, unless we are editing and it is not an echo of our own save.
   useEffect(() => {
     if (!editing) {
       draft.current = content;
       onDisk.current = norm(content);
+      setDraftContent(content);
       setDiskChanged(false);
     } else if (norm(content) !== onDisk.current && norm(content) !== norm(draft.current)) {
       setDiskChanged(true);
@@ -201,6 +303,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
 
   const onChange = (text: string) => {
     draft.current = text;
+    setDraftContent(text);
     setStatus("idle");
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(draft.current), AUTOSAVE_MS);
@@ -219,13 +322,155 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
     startEditing: () => startEditing(1),
     isEditing: () => editing,
     focusEditButton: () => editButtonRef.current?.focus(),
-  }), [editing, startEditing]);
+  }), [editing]);
+
+  // ── Task list toggle (read mode) ──────────────────────────────────────────
+
+  const handleTaskToggle = useCallback(
+    (taskIndex: number, checked: boolean) => {
+      const lines = draft.current.split("\n");
+      let currentIndex = 0;
+      for (let i = 0; i < lines.length; i++) {
+        if (/^\s*[-*]\s+\[([ x])\]\s*/i.test(lines[i]!)) {
+          if (currentIndex === taskIndex) {
+            lines[i] = lines[i]!.replace(/^(\s*)([-*])\s+\[[ x]\]\s*/, `$1$2 ${checked ? "[x]" : "[ ]"} `);
+            const newContent = lines.join("\n");
+            draft.current = newContent;
+            setDraftContent(newContent);
+            void save(newContent);
+            return;
+          }
+          currentIndex++;
+        }
+      }
+    },
+    [save],
+  );
+
+  // ── Toolbar insert helpers ─────────────────────────────────────────────────
+
+  const insertMarkdown = useCallback((before: string, after = "") => {
+    editorHandle.current?.insertMarkdown(before, after);
+  }, []);
+
+  const handleLinkInsert = useCallback(() => {
+    const url = linkUrl.trim() || "https://example.com";
+    insertMarkdown("[link text](", `${url})`);
+    setLinkUrl("");
+    setLinkDialogOpen(false);
+    // Re-focus editor after dialog closes.
+    requestAnimationFrame(() => editorHandle.current?.getEditor()?.focus());
+  }, [linkUrl, insertMarkdown]);
+
+  // ── ToC heading click ─────────────────────────────────────────────────────
+
+  const handleTocHeadingClick = useCallback(
+    (heading: TocHeading) => {
+      const idx = tocHeadings.findIndex((h) => h.text === heading.text);
+      if (idx >= 0) setActiveTocIndex(idx);
+
+      if (editing) {
+        // Jump Monaco editor to the heading line.
+        const editor = editorHandle.current?.getEditor();
+        if (!editor) return;
+        const model = editor.getModel();
+        if (!model) return;
+        const lines = model.getValue().split("\n");
+        for (let i = 0; i < lines.length; i++) {
+          const m = lines[i]!.match(/^(#{1,3})\s+(.+)$/);
+          if (m) {
+            const text = m[2]!
+              .replace(/\*\*(.+?)\*\*/g, "$1")
+              .replace(/\*(.+?)\*/g, "$1")
+              .replace(/`(.+?)`/g, "$1")
+              .replace(/\[(.+?)\]\(.+?\)/g, "$1")
+              .trim();
+            if (text === heading.text) {
+              editorHandle.current?.jumpToLine(i + 1);
+              return;
+            }
+          }
+        }
+        return;
+      }
+
+      // Scroll the rendered heading into view.
+      const mdView = mdViewRef.current;
+      if (!mdView) return;
+      const headingEls = mdView.querySelectorAll("h1, h2, h3");
+      for (const el of headingEls) {
+        if (el.textContent?.trim() === heading.text) {
+          isScrollingToHeadingRef.current = true;
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              el.scrollIntoView({ behavior: "smooth", block: "start" });
+              setTimeout(() => { isScrollingToHeadingRef.current = false; }, 600);
+            }),
+          );
+          return;
+        }
+      }
+    },
+    [editing, tocHeadings],
+  );
+
+  // ── Scroll-spy (read mode) ────────────────────────────────────────────────
+
+  useEffect(() => {
+    if (!tocOpen || editing || tocHeadings.length === 0) return;
+    const mdView = mdViewRef.current;
+    if (!mdView) return;
+
+    const handleScroll = () => {
+      if (isScrollingToHeadingRef.current) return;
+      const headingEls = mdView.querySelectorAll("h1, h2, h3");
+      if (!headingEls.length) return;
+      const viewTop = mdView.getBoundingClientRect().top;
+      let activeIdx = 0;
+      headingEls.forEach((el, i) => {
+        if (el.getBoundingClientRect().top <= viewTop + 60) activeIdx = i;
+      });
+      setActiveTocIndex(activeIdx);
+    };
+
+    // The scroll container is the nearest scrollable ancestor of md-view.
+    const scrollEl = mdView.closest(".md-scroll") ?? mdView.parentElement ?? window;
+    scrollEl.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+    return () => scrollEl.removeEventListener("scroll", handleScroll);
+  }, [tocOpen, editing, tocHeadings, draftContent]);
+
+  // ── Cursor-spy (edit mode) ────────────────────────────────────────────────
+
+  useEffect(() => {
+    if (!tocOpen || !editing || tocHeadings.length === 0) return;
+    const editor = editorHandle.current?.getEditor();
+    if (!editor) return;
+
+    const disposable = editor.onDidChangeCursorPosition(() => {
+      const position = editor.getPosition();
+      const model = editor.getModel();
+      if (!position || !model) return;
+      const cursorLine = position.lineNumber;
+      let activeIdx = 0;
+      let headingIdx = 0;
+      for (let i = 1; i <= Math.min(cursorLine, model.getLineCount()); i++) {
+        if (/^#{1,3}\s+.+$/.test(model.getLineContent(i))) {
+          activeIdx = headingIdx++;
+        }
+      }
+      setActiveTocIndex(activeIdx);
+    });
+
+    return () => disposable.dispose();
+  }, [tocOpen, editing, tocHeadings]);
+
+  // ── react-markdown components ─────────────────────────────────────────────
 
   const components = useMemo<Components>(
     () => ({
       ...lineAwareComponents(),
-      // react-markdown maps hast tagName → component; "hashtag" is our custom hast element
-      // produced by hashtagHandler. `node` here is the hast Element with properties.name.
+
       hashtag: ({ node }: ExtraProps) => {
         const name = String((node as HastElement | undefined)?.properties?.name ?? "");
         const cfg = tagConfigFor(name);
@@ -240,6 +485,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
           />
         );
       },
+
       a: ({ node: _node, href, children, ...rest }) => {
         const slugOfLink = href ? ARTIFACT_HREF.exec(href)?.[1] : undefined;
         if (!slugOfLink) {
@@ -264,19 +510,97 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
           </a>
         );
       },
+
+      img: ({ src, alt }) => (
+        <img
+          src={src}
+          alt={alt ?? ""}
+          className="md-img"
+          loading="lazy"
+          onClick={src ? () => setFullscreenSrc(src) : undefined}
+          style={src ? { cursor: "zoom-in" } : undefined}
+        />
+      ),
+
+      // Task-list checkboxes — interactive in read mode.
+      input: (props: any) => {
+        if (props.type === "checkbox") {
+          return (
+            <input
+              type="checkbox"
+              checked={props.checked || false}
+              className="md-task-cb"
+              onChange={(e) => {
+                e.stopPropagation();
+                const idx = props["data-task-index"];
+                if (idx !== undefined) handleTaskToggle(idx, e.target.checked);
+              }}
+              onClick={(e) => e.stopPropagation()}
+            />
+          );
+        }
+        return <input {...props} />;
+      },
+
+      // Task-list items — remove bullet.
+      li: ({ children, node }: any) => {
+        const isTask = node?.properties?.["data-task-item"] === "true";
+        return isTask ? (
+          <li style={{ listStyleType: "none" }}>{children}</li>
+        ) : (
+          <li>{children}</li>
+        );
+      },
+
+      // Fenced code blocks — syntax-highlighted + copy button.
+      code: ({ className, children }: any) => {
+        const match = /language-([\w-]+)/.exec(className || "");
+        const orgLanguage = match ? match[1] : "";
+        const isInline = !className;
+
+        if (!isInline && orgLanguage) {
+          return (
+            <CodeBlockWithCopy
+              language={orgLanguage}
+              orgLanguage={orgLanguage}
+              code={String(children).replace(/\n$/, "")}
+              dark={dark}
+            />
+          );
+        }
+        // Plain fenced block (no language tag) — still add copy.
+        if (!isInline) {
+          return (
+            <CodeBlockWithCopy
+              language="text"
+              orgLanguage=""
+              code={String(children).replace(/\n$/, "")}
+              dark={dark}
+            />
+          );
+        }
+        // Inline code.
+        return <code className="md-inline-code">{children}</code>;
+      },
     }),
-    [isKnown, onOpenArtifact, tagConfigFor],
+    [isKnown, onOpenArtifact, tagConfigFor, handleTaskToggle, dark],
   );
 
-  const onDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
-    e.preventDefault(); // no word selection: we switch to the editor instead
-    window.getSelection()?.removeAllRanges();
-    startEditing(lineOfClick(e.target, e.currentTarget));
-  };
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <div className="md-box">
+      {/* Header */}
       <div className="md-head">
+        <button
+          type="button"
+          className={`btn icon sm${tocOpen ? " active" : ""}`}
+          title={tocOpen ? "Hide table of contents" : "Show table of contents"}
+          onClick={() => setTocOpen((o) => !o)}
+          aria-pressed={tocOpen}
+        >
+          <List size={14} aria-hidden />
+        </button>
         <h3 className="md-title">Specification</h3>
         {editing && status === "saving" && <span className="md-status">Saving…</span>}
         {editing && status === "saved" && <span className="md-status">Saved</span>}
@@ -291,49 +615,158 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
           </button>
         )}
       </div>
-      {editing ? (
-        <>
-          {diskChanged && (
-            <p className="notice" role="alert">
-              This artifact was changed on disk. Your next autosave overwrites that change.{" "}
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => {
-                  draft.current = content;
-                  onDisk.current = norm(content);
-                  setReplacement((r) => ({ n: r.n + 1, text: content }));
-                  setDiskChanged(false);
-                }}
-              >
-                Load the disk version
-              </button>
-            </p>
-          )}
-          <Suspense fallback={<p className="muted">Loading editor…</p>}>
-            <MarkdownEditor
-              initialValue={draft.current}
-              line={startLine}
-              replacement={replacement}
-              onChange={onChange}
-              onSave={() => void finishEditing()}
+
+      {/* Formatting toolbar — only in edit mode */}
+      {editing && (
+        <div className="md-toolbar">
+          <button type="button" className="md-tb-btn" title="Bold (Ctrl+B)" onClick={() => insertMarkdown("**", "**")}>
+            <Bold size={14} />
+          </button>
+          <button type="button" className="md-tb-btn" title="Italic (Ctrl+I)" onClick={() => insertMarkdown("*", "*")}>
+            <Italic size={14} />
+          </button>
+          <button type="button" className="md-tb-btn" title="Strikethrough" onClick={() => insertMarkdown("~~", "~~")}>
+            <Strikethrough size={14} />
+          </button>
+          <div className="md-tb-sep" />
+          <button type="button" className="md-tb-btn" title="Task list" onClick={() => insertMarkdown(TASK_LIST_SNIPPET)}>
+            <CheckSquare size={14} />
+          </button>
+          <button type="button" className="md-tb-btn" title="Bullet list" onClick={() => insertMarkdown("- ")}>
+            <List size={14} />
+          </button>
+          <button type="button" className="md-tb-btn" title="Blockquote" onClick={() => insertMarkdown("> ")}>
+            <Quote size={14} />
+          </button>
+          <button type="button" className="md-tb-btn" title="Table (Alt+T)" onClick={() => insertMarkdown(TABLE_SNIPPET)}>
+            <Table size={14} />
+          </button>
+          <button type="button" className="md-tb-btn" title="Code block (Ctrl+Shift+C)" onClick={() => insertMarkdown("```\n", "\n```")}>
+            <Code size={14} />
+          </button>
+          <button type="button" className="md-tb-btn" title="Link (Ctrl+K)" onClick={() => setLinkDialogOpen(true)}>
+            <Link size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Body: ToC sidebar + content */}
+      <div className={`md-body${tocOpen ? " md-body-toc" : ""}`}>
+        {tocOpen && (
+          <div className="md-toc-sidebar">
+            <TableOfContents
+              headings={tocHeadings}
+              activeIndex={activeTocIndex}
+              onHeadingClick={handleTocHeadingClick}
             />
-          </Suspense>
-        </>
-      ) : (
-        <div
-          className="md-view"
-          onDoubleClick={onDoubleClick}
-          title="Double-click to edit"
-          data-testid="markdown-view"
-        >
-          {content.trim() === "" ? (
-            <p className="md-placeholder">No content yet. Double-click to write.</p>
+          </div>
+        )}
+
+        <div className="md-content">
+          {editing ? (
+            <>
+              {diskChanged && (
+                <p className="notice" role="alert">
+                  This artifact was changed on disk. Your next autosave overwrites that change.{" "}
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => {
+                      draft.current = content;
+                      onDisk.current = norm(content);
+                      setReplacement((r) => ({ n: r.n + 1, text: content }));
+                      setDiskChanged(false);
+                    }}
+                  >
+                    Load the disk version
+                  </button>
+                </p>
+              )}
+              <Suspense fallback={<p className="muted">Loading editor…</p>}>
+                <MarkdownEditor
+                  ref={editorHandle}
+                  initialValue={draft.current}
+                  line={startLine}
+                  replacement={replacement}
+                  onChange={onChange}
+                  onSave={() => void finishEditing()}
+                  onLinkShortcut={() => setLinkDialogOpen(true)}
+                />
+              </Suspense>
+            </>
           ) : (
-            <Markdown remarkPlugins={[remarkGfm, remarkHashtags]} remarkRehypeOptions={{ handlers: { hashtag: hashtagHandler } as never }} components={components}>
-              {content}
-            </Markdown>
+            <div
+              ref={mdViewRef}
+              className="md-view"
+              onDoubleClick={(e: MouseEvent<HTMLDivElement>) => {
+                e.preventDefault();
+                window.getSelection()?.removeAllRanges();
+                startEditing(lineOfClick(e.target, e.currentTarget));
+              }}
+              title="Double-click to edit"
+              data-testid="markdown-view"
+            >
+              {content.trim() === "" ? (
+                <p className="md-placeholder">No content yet. Double-click to write.</p>
+              ) : (
+                <Markdown
+                  remarkPlugins={[remarkGfm, remarkHashtags]}
+                  rehypePlugins={[rehypeRaw as unknown as any, rehypeTaskListIndices]}
+                  remarkRehypeOptions={{ handlers: { hashtag: hashtagHandler } as never }}
+                  components={components}
+                >
+                  {content}
+                </Markdown>
+              )}
+            </div>
           )}
+        </div>
+      </div>
+
+      {/* Link insert dialog */}
+      {linkDialogOpen && (
+        <div className="md-dialog-backdrop" onClick={() => setLinkDialogOpen(false)}>
+          <div className="md-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="md-dialog-head">
+              <span>Insert Link</span>
+              <button type="button" className="btn icon sm" onClick={() => setLinkDialogOpen(false)}>
+                <X size={14} />
+              </button>
+            </div>
+            <input
+              ref={linkInputRef}
+              className="md-dialog-input"
+              placeholder="https://example.com"
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") handleLinkInsert(); if (e.key === "Escape") setLinkDialogOpen(false); }}
+              autoFocus
+            />
+            <div className="md-dialog-actions">
+              <button type="button" className="btn sm" onClick={() => setLinkDialogOpen(false)}>Cancel</button>
+              <button type="button" className="btn primary sm" onClick={handleLinkInsert}>Insert</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Image fullscreen */}
+      {fullscreenSrc && (
+        <div className="md-fullscreen-backdrop" onClick={() => setFullscreenSrc(null)}>
+          <button
+            type="button"
+            className="md-fullscreen-close btn icon"
+            onClick={() => setFullscreenSrc(null)}
+            title="Close"
+          >
+            <X size={20} />
+          </button>
+          <img
+            src={fullscreenSrc}
+            alt="Fullscreen view"
+            className="md-fullscreen-img"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </div>
