@@ -5,6 +5,9 @@ import { useData } from "./data";
 import { TagIcons, TypeBadge, TypeChip, colorVars, tokenOf } from "./icons";
 import { resolveTagEffects } from "./tag-effects";
 
+/** How long the navigation animation runs (must match --graph-nav-dur in styles.css). */
+const NAV_DUR_MS = 2000;
+
 interface EdgeShape {
   key: string;
   d: string;
@@ -62,10 +65,162 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   const [cursor, setCursor] = useState<{ col: "in" | "focus" | "out"; row: number } | null>(null);
   const graphRef = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  /** Direction of the most-recently-initiated navigation; read during render and by the arrival effect. */
+  const navDirRef = useRef<"left" | "right" | null>(null);
+  /** Whether a navigation departure animation is currently in flight. */
+  const navPendingRef = useRef(false);
+  /**
+   * Read navDirRef.current synchronously during render so data-nav-arriving is
+   * present on the very first paint — before any useEffect runs.
+   * This is an intentional ref-read-during-render: the ref is set before onFocus
+   * triggers the re-render, so its value is stable for this render pass.
+   */
+  // eslint-disable-next-line react-compiler/react-compiler
+  const navArriving = navDirRef.current;
+  const [navArrivingActive, setNavArrivingActive] = useState<"left" | "right" | null>(null);
   const [edges, setEdges] = useState<EdgeShape[]>([]);
   const [brackets, setBrackets] = useState<BracketShape[]>([]);
   const [showBrackets, setShowBrackets] = useState(false);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+
+  /**
+   * Play the departure animation for NAV_DUR_MS, then call onFocus.
+   *
+   * Hero nodes (the chosen neighbor + the current focus) are animated via
+   * element.animate() so they can move across the layout independently of
+   * their column. Everything else is handled by CSS on data-nav-dir.
+   *
+   * - Chosen neighbor: stays opaque, slides toward center, scales up to focus size.
+   * - Current focus: stays opaque, shrinks to neighbor size, slides toward where
+   *   the chosen neighbor was.
+   * - Other nodes in the same column as the chosen neighbor: CSS fade-out
+   *   (the :not([data-nav-keep]) rule in the stylesheet handles them).
+   * - Opposite column: CSS slide-out.
+   */
+  const triggerNav = (dir: "left" | "right", slug: string) => {
+    if (navPendingRef.current) { console.log("[nav] blocked — already animating"); return; }
+    navPendingRef.current = true;
+    navDirRef.current = dir;
+    console.log(`[nav] triggerNav START dir=${dir} slug=${slug} t=${performance.now().toFixed(1)}`);
+
+    const graphEl = root.current;
+    if (!graphEl) {
+      navPendingRef.current = false;
+      onFocus(slug);
+      return;
+    }
+
+    const side = dir === "left" ? "incoming" : "outgoing";
+    const neighborEl = graphEl.querySelector<HTMLElement>(`[data-edge="${side}|${slug}"]`);
+    const focusEl    = graphEl.querySelector<HTMLElement>("[data-node='focus']");
+
+    console.log(`[nav] neighborEl found=${!!neighborEl} focusEl found=${!!focusEl}`);
+
+    // ── FLIP: clone both hero nodes into document.body so React can't touch them ──
+    // Clones are position:fixed at their current screen coordinates.
+    let neighborClone: HTMLElement | null = null;
+    let focusClone: HTMLElement | null = null;
+    let neighborDx = 0;
+    let neighborDy = 0;
+
+    if (neighborEl && focusEl) {
+      const neighborRect = neighborEl.getBoundingClientRect();
+      const focusRect    = focusEl.getBoundingClientRect();
+
+      neighborDx = (focusRect.left + focusRect.width  / 2) - (neighborRect.left + neighborRect.width  / 2);
+      neighborDy = (focusRect.top  + focusRect.height / 2) - (neighborRect.top  + neighborRect.height / 2);
+
+      const growScale   = focusRect.width  / neighborRect.width;
+      const shrinkScale = neighborRect.width / focusRect.width;
+
+      console.log(`[nav] neighborRect=${JSON.stringify({left: neighborRect.left.toFixed(0), top: neighborRect.top.toFixed(0), w: neighborRect.width.toFixed(0), h: neighborRect.height.toFixed(0)})}`);
+      console.log(`[nav] focusRect   =${JSON.stringify({left: focusRect.left.toFixed(0),    top: focusRect.top.toFixed(0),    w: focusRect.width.toFixed(0),    h: focusRect.height.toFixed(0)})}`);
+      console.log(`[nav] dx=${neighborDx.toFixed(1)} dy=${neighborDy.toFixed(1)} grow=${growScale.toFixed(2)} shrink=${shrinkScale.toFixed(2)}`);
+
+      const cloneStyle = (el: HTMLElement, rect: DOMRect): Partial<CSSStyleDeclaration> => ({
+        position:        "fixed",
+        left:            `${rect.left}px`,
+        top:             `${rect.top}px`,
+        width:           `${rect.width}px`,
+        height:          `${rect.height}px`,
+        margin:          "0",
+        zIndex:          "100",
+        pointerEvents:   "none",
+        // Strip any animation the original might have so the clone starts clean.
+        animation:       "none",
+        transition:      "none",
+      });
+
+      neighborClone = neighborEl.cloneNode(true) as HTMLElement;
+      Object.assign(neighborClone.style, cloneStyle(neighborEl, neighborRect));
+      neighborClone.setAttribute("data-debug", "neighbor-clone");
+      document.body.appendChild(neighborClone);
+
+      focusClone = focusEl.cloneNode(true) as HTMLElement;
+      Object.assign(focusClone.style, cloneStyle(focusEl, focusRect));
+      focusClone.setAttribute("data-debug", "focus-clone");
+      document.body.appendChild(focusClone);
+
+      console.log(`[nav] clones appended to body t=${performance.now().toFixed(1)}`);
+
+      // Hide the originals so they don't show through.
+      neighborEl.style.visibility = "hidden";
+      focusEl.style.visibility    = "hidden";
+
+      const easing = "cubic-bezier(0.4, 0, 0.2, 1)";
+      const opts: KeyframeAnimationOptions = { duration: NAV_DUR_MS, easing, fill: "forwards" };
+
+      const na = neighborClone.animate(
+        [
+          { transform: "translate(0, 0) scale(1)" },
+          { transform: `translate(${neighborDx}px, ${neighborDy}px) scale(${growScale})` },
+        ],
+        opts,
+      );
+      console.log(`[nav] neighborClone animation started t=${performance.now().toFixed(1)}`);
+
+      const fa = focusClone.animate(
+        [
+          { transform: "translate(0, 0) scale(1)" },
+          { transform: `translate(${neighborDx}px, ${neighborDy}px) scale(${shrinkScale})` },
+        ],
+        opts,
+      );
+
+      // Wait for BOTH animations to finish, then wait one rAF so the browser
+      // has painted the final clone frame before React swaps the DOM.
+      Promise.allSettled([na.finished, fa.finished]).then(() => {
+        console.log(`[nav] both clones finished, waiting rAF t=${performance.now().toFixed(1)}`);
+        requestAnimationFrame(() => {
+          console.log(`[nav] rAF — removing clones, calling onFocus t=${performance.now().toFixed(1)}`);
+          // Remove clones but do NOT restore visibility on the originals yet.
+          // The originals are still at their old layout positions — making them
+          // visible now would show a one-frame jump-back before React re-renders.
+          // React will replace these DOM nodes entirely on re-render (the focus
+          // slug changes), so we never need to restore their visibility manually.
+          neighborClone!.remove();
+          focusClone!.remove();
+          if (neighborEl) neighborEl.removeAttribute("data-nav-keep");
+          navPendingRef.current = false;
+          onFocus(slug);
+          console.log(`[nav] onFocus(${slug}) called t=${performance.now().toFixed(1)}`);
+        });
+      });
+    }
+
+    // Activate CSS departure animations for all non-hero nodes.
+    graphEl.removeAttribute("data-nav-arriving");
+    graphEl.setAttribute("data-nav-dir", dir);
+    if (neighborEl) neighborEl.setAttribute("data-nav-keep", "true");
+
+    // Fallback: if no hero elements were found, navigate immediately.
+    if (!neighborClone) {
+      window.setTimeout(() => {
+        navPendingRef.current = false;
+        onFocus(slug);
+      }, 0);
+    }
+  };
 
   // Flat ordered list: all incoming nodes, then the focus, then outgoing. Used for arrow nav.
   const navList = useMemo(() => [
@@ -79,6 +234,33 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
 
   // Reset selection when the focus artifact changes.
   useEffect(() => setSelectedSlug(null), [focus.slug]);
+
+  // When the focused artifact changes after a navigation, clear navDirRef (the
+  // render already read it) and keep navArrivingActive set for the animation duration.
+  useEffect(() => {
+    const el = root.current;
+    const dir = navDirRef.current;
+    console.log(`[nav] arrival effect fired slug=${focus.slug} dir=${dir} t=${performance.now().toFixed(1)}`);
+
+    // Safety: clear any visibility:hidden left on nodes from the departure phase.
+    if (el) el.querySelectorAll<HTMLElement>(".node").forEach((n) => { n.style.visibility = ""; });
+
+    if (!dir) {
+      setNavArrivingActive(null);
+      return;
+    }
+    // The render already consumed navDirRef.current via navArriving. Clear it now
+    // so subsequent renders (e.g. from other state changes) don't re-apply it.
+    navDirRef.current = null;
+    setNavArrivingActive(dir);
+    console.log(`[nav] navArrivingActive=${dir} set t=${performance.now().toFixed(1)}`);
+    const tid = window.setTimeout(() => {
+      setNavArrivingActive(null);
+      console.log(`[nav] navArrivingActive cleared t=${performance.now().toFixed(1)}`);
+    }, NAV_DUR_MS + 40);
+    return () => window.clearTimeout(tid);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus.slug]);
 
   useEffect(() => {
     const el = graphRef.current;
@@ -152,8 +334,11 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         if (!cursor) return;
         const colItems = navList.filter((n) => n.col === cursor.col);
         const item = colItems[cursor.row];
-        if (item && item.col !== "focus") onFocus(item.slug);
-        else if (item && item.col === "focus" && onFocusRequest) onFocusRequest();
+        if (item && item.col !== "focus") {
+          triggerNav(item.col === "in" ? "left" : "right", item.slug);
+        } else if (item && item.col === "focus" && onFocusRequest) {
+          onFocusRequest();
+        }
       } else if ((e.ctrlKey || e.metaKey) && e.key === "e") {
         e.preventDefault();
         const target = selectedSlug ?? focus.slug;
@@ -170,7 +355,8 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
         e.preventDefault();
         if (selectedSlug && selectedSlug !== focus.slug) {
           // Navigate to the selected neighbor so the sidebar opens for it.
-          onFocus(selectedSlug);
+          const selEntry = navList.find((n) => n.slug === selectedSlug);
+          triggerNav(selEntry?.col === "in" ? "left" : "right", selectedSlug);
         } else if (onFocusRequest) {
           onFocusRequest();
         }
@@ -322,7 +508,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
   const focusEdgeClassStr = focusEffects.edgeCssClasses.join(" ") || undefined;
 
   return (
-    <div className="graph" data-brackets={showBrackets ? "true" : undefined} ref={(el) => { (root as React.MutableRefObject<HTMLDivElement | null>).current = el; (graphRef as React.MutableRefObject<HTMLDivElement | null>).current = el; }} tabIndex={-1} aria-label="Artifact graph">
+    <div className="graph" data-brackets={showBrackets ? "true" : undefined} data-nav-arriving={(navArriving ?? navArrivingActive) ?? undefined} ref={(el) => { (root as React.MutableRefObject<HTMLDivElement | null>).current = el; (graphRef as React.MutableRefObject<HTMLDivElement | null>).current = el; }} tabIndex={-1} aria-label="Artifact graph">
       <svg className="edges" width="100%" height="100%" aria-hidden>
         <defs>
           {edges.map((e, i) => (
@@ -403,7 +589,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
       <div className="col in" aria-label="Incoming relationships">
         {model.incoming.length === 0 && <span className="none">No incoming relationships</span>}
         {model.incoming.map((n, i) => (
-          <NeighborNode key={n.slug} side="incoming" neighbor={n} onFocus={onFocus}
+          <NeighborNode key={n.slug} side="incoming" neighbor={n} onFocus={(slug) => triggerNav("left", slug)}
             selected={selectedSlug === n.slug}
             groupStart={i > 0 && n.category !== undefined && n.category !== model.incoming[i - 1]!.category} />
         ))}
@@ -433,7 +619,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
       <div className="col out" aria-label="Outgoing relationships">
         {model.outgoing.length === 0 && <span className="none">No outgoing relationships</span>}
         {model.outgoing.map((n, i) => (
-          <NeighborNode key={n.slug} side="outgoing" neighbor={n} onFocus={onFocus}
+          <NeighborNode key={n.slug} side="outgoing" neighbor={n} onFocus={(slug) => triggerNav("right", slug)}
             selected={selectedSlug === n.slug}
             groupStart={i > 0 && n.category !== undefined && n.category !== model.outgoing[i - 1]!.category} />
         ))}

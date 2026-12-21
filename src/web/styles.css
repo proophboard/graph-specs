@@ -95,6 +95,111 @@ button { cursor: pointer; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slide-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+/* ── Graph navigation fly transition ───────────────────────── */
+/* Used by [data-nav-dir="left"] (navigating to a source) and
+   [data-nav-dir="right"] (navigating to a target).
+   JS drives the two hero nodes (chosen neighbor + old focus) via element.animate().
+   CSS handles everything else. */
+:root {
+  --graph-nav-dur: 2000ms;
+  --graph-nav-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Disable pointer events on the whole graph while animating */
+.graph[data-nav-dir] {
+  pointer-events: none;
+}
+
+/* Hide edges and category brackets during both departure and arrival */
+.graph[data-nav-dir] .edges,
+.graph[data-nav-dir] .edge-label,
+.graph[data-nav-arriving] .edges,
+.graph[data-nav-arriving] .edge-label {
+  opacity: 0;
+}
+
+/* ── Departure: non-hero nodes ── */
+
+/* Opposite column slides out in the direction of travel */
+@keyframes graph-slide-out-right {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateX(120px); }
+}
+@keyframes graph-slide-out-left {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateX(-120px); }
+}
+
+/* Same-side column nodes that are NOT the chosen neighbor just fade */
+@keyframes graph-fade-out {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+/* nav-left: going to a source
+   - col.out slides right
+   - col.in nodes (excluding the kept one) fade */
+.graph[data-nav-dir="left"] .col.out {
+  animation: graph-slide-out-right var(--graph-nav-dur) var(--graph-nav-ease) both;
+}
+.graph[data-nav-dir="left"] .col.in .node:not([data-nav-keep]) {
+  animation: graph-fade-out var(--graph-nav-dur) var(--graph-nav-ease) both;
+}
+
+/* nav-right: going to a target
+   - col.in slides left
+   - col.out nodes (excluding the kept one) fade */
+.graph[data-nav-dir="right"] .col.in {
+  animation: graph-slide-out-left var(--graph-nav-dur) var(--graph-nav-ease) both;
+}
+.graph[data-nav-dir="right"] .col.out .node:not([data-nav-keep]) {
+  animation: graph-fade-out var(--graph-nav-dur) var(--graph-nav-ease) both;
+}
+
+/* ── Arrival: new graph ── */
+
+/* Suppress the default per-node pop-in while arrival animations run */
+.graph[data-nav-arriving] .node,
+.graph[data-nav-arriving] .node.focus {
+  animation: none;
+}
+
+@keyframes graph-fly-in-from-left {
+  from { opacity: 0; transform: translateX(-100px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes graph-fly-in-from-right {
+  from { opacity: 0; transform: translateX(100px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes graph-fade-in-new {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* nav-left arrival:
+   - new col.in flies in from left
+   - new col.out fades in
+   - new focus just appears (clone already showed the motion) */
+.graph[data-nav-arriving="left"] .col.in {
+  animation: graph-fly-in-from-left var(--graph-nav-dur) var(--graph-nav-ease) both;
+}
+.graph[data-nav-arriving="left"] .col.out {
+  animation: graph-fade-in-new var(--graph-nav-dur) var(--graph-nav-ease) both;
+}
+
+/* nav-right arrival:
+   - new col.out flies in from right
+   - new col.in fades in
+   - new focus just appears (clone already showed the motion) */
+.graph[data-nav-arriving="right"] .col.out {
+  animation: graph-fly-in-from-right var(--graph-nav-dur) var(--graph-nav-ease) both;
+}
+.graph[data-nav-arriving="right"] .col.in {
+  animation: graph-fade-in-new var(--graph-nav-dur) var(--graph-nav-ease) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

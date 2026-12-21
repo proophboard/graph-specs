@@ -38,10 +38,18 @@ export function useRoute(): Route {
 export function navigate(route: Route, options: { replace?: boolean } = {}): void {
   const hash = toHash(route);
   if (location.hash === hash) return;
+  console.log(`[nav] navigate hash=${hash} replace=${options.replace} t=${performance.now().toFixed(1)}`);
   if (options.replace) {
     history.replaceState(null, "", hash);
-    window.dispatchEvent(new Event("hashchange"));
+    window.setTimeout(() => {
+      console.log(`[nav] hashchange dispatch (replace) t=${performance.now().toFixed(1)}`);
+      window.dispatchEvent(new Event("hashchange"));
+    }, 0);
   } else {
-    location.hash = hash;
+    history.pushState(null, "", hash);
+    window.setTimeout(() => {
+      console.log(`[nav] hashchange dispatch (push) t=${performance.now().toFixed(1)}`);
+      window.dispatchEvent(new Event("hashchange"));
+    }, 0);
   }
 }
