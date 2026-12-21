@@ -24,14 +24,31 @@ import { TypeBadge, TypeChip } from "./icons";
 
 interface StepArtifactSidebarProps {
   artifactSlug: string;
+  panelRef: React.RefObject<MarkdownPanelHandle | null>;
+  onFocusGraph?: () => void;
 }
 
-function StepArtifactSidebar({ artifactSlug }: StepArtifactSidebarProps) {
+function StepArtifactSidebar({ artifactSlug, panelRef, onFocusGraph }: StepArtifactSidebarProps) {
   const { version, bySlug, typeFor, tagConfigFor } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const panelRef = useRef<MarkdownPanelHandle>(null);
   const { width, resizing, onMouseDown } = useSidebarResize();
+
+  // Esc inside the sidebar (but not inside a dialog or Monaco) returns focus to the graph.
+  useEffect(() => {
+    if (!onFocusGraph) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest?.(".story-graph")) return;
+      const tag = active?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (active?.closest?.("dialog, .md-editor")) return;
+      onFocusGraph();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onFocusGraph]);
 
   useEffect(() => {
     let alive = true;
@@ -99,6 +116,8 @@ export function StoryView({ storyId }: Props) {
 
   // Track the story id whose data is currently loaded so we can reset selection on navigation.
   const loadedId = useRef<string | null>(null);
+  const storyPanelRef = useRef<MarkdownPanelHandle>(null);
+  const artifactPanelRef = useRef<MarkdownPanelHandle>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -137,11 +156,20 @@ export function StoryView({ storyId }: Props) {
     navigate({ view: "stories", id: null });
   }, []);
 
-  // Selection callbacks must stay referentially stable: StoryGraph keeps its
-  // row components memoized, and freshly-allocated arrows here would defeat
-  // that memoization on every StoryView state update (e.g. after a step save).
+  // Selection and shortcut callbacks must stay referentially stable: StoryGraph
+  // keeps its row components memoized, and freshly-allocated arrows here would
+  // defeat that memoization on every StoryView state update (e.g. after a step save).
   const handleSelectStart = useCallback(() => setSelection({ type: "start" }), []);
   const handleSelectStep = useCallback((index: number) => setSelection({ type: "step", index }), []);
+  const handleEditStoryDescription = useCallback(() => {
+    storyPanelRef.current?.startEditing();
+  }, []);
+  const handleEditStepArtifact = useCallback(() => {
+    artifactPanelRef.current?.startEditing();
+  }, []);
+  const handleFocusGraph = useCallback(() => {
+    document.querySelector<HTMLElement>(".story-graph")?.focus();
+  }, []);
 
   if (loading) {
     return (
@@ -173,18 +201,24 @@ export function StoryView({ storyId }: Props) {
         onSelectStart={handleSelectStart}
         onSelectStep={handleSelectStep}
         onStoryChange={handleStoryChange}
+        onEditStoryDescription={handleEditStoryDescription}
+        onEditStepArtifact={handleEditStepArtifact}
       />
       {selection.type === "start" && (
         <StorySidebar
           story={story}
           onDescriptionChange={handleDescriptionChange}
           onRemoved={handleRemoved}
+          panelRef={storyPanelRef}
+          onFocusGraph={handleFocusGraph}
         />
       )}
       {selection.type === "step" && selectedStep && (
         <StepArtifactSidebar
           key={selectedStep.artifactSlug}
           artifactSlug={selectedStep.artifactSlug}
+          panelRef={artifactPanelRef}
+          onFocusGraph={handleFocusGraph}
         />
       )}
     </div>

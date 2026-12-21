@@ -20,15 +20,36 @@ export interface StorySidebarProps {
   story: StoryDetail;
   onDescriptionChange: (content: string) => void;
   onRemoved: () => void;
+  /** Optional ref to control the description MarkdownPanel (e.g. Ctrl+D shortcut). */
+  panelRef?: React.RefObject<MarkdownPanelHandle | null>;
+  /** Called on Escape inside the sidebar to return focus to the story graph. */
+  onFocusGraph?: () => void;
 }
 
-export function StorySidebar({ story, onDescriptionChange, onRemoved }: StorySidebarProps) {
+export function StorySidebar({ story, onDescriptionChange, onRemoved, panelRef: externalPanelRef, onFocusGraph }: StorySidebarProps) {
   const { tagConfigFor, bySlug } = useData();
   const toast = useToast();
-  const panelRef = useRef<MarkdownPanelHandle>(null);
+  const internalPanelRef = useRef<MarkdownPanelHandle>(null);
+  const panelRef = externalPanelRef ?? internalPanelRef;
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removeBusy, setRemoveBusy] = useState(false);
   const { width, resizing, onMouseDown } = useSidebarResize();
+
+  // Esc inside the sidebar (but not inside a dialog or Monaco) returns focus to the graph.
+  useEffect(() => {
+    if (!onFocusGraph) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.closest?.(".story-graph")) return;
+      const tag = active?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (active?.closest?.("dialog, .md-editor")) return;
+      onFocusGraph();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onFocusGraph]);
 
   // Reset the panel when switching to a different story.
   useEffect(() => {

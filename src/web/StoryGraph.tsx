@@ -23,7 +23,7 @@
  * while only the edited description cell updates.
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Play, Plus, Trash2, X } from "lucide-react";
 import type { ArtifactSummary, StoryDetail, StoryStep } from "../shared/types";
 import { api, errorMessage } from "./api";
@@ -47,6 +47,9 @@ interface ArtifactPickerProps {
 function ArtifactPicker({ candidatesOf, onPick, onClose, title }: ArtifactPickerProps) {
   const { artifacts, bySlug, typeFor } = useData();
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const listId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
 
   const candidates: ArtifactSummary[] = useMemo(() => {
     if (candidatesOf) {
@@ -83,8 +86,37 @@ function ArtifactPicker({ candidatesOf, onPick, onClose, title }: ArtifactPicker
       }));
   }, [filtered, typeFor]);
 
+  // Flat ordered list matching rendered display order for arrow-key navigation.
+  const flatItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const activeIndex = flatItems.length === 0 ? -1 : Math.min(active, flatItems.length - 1);
+  const activeItem = activeIndex >= 0 ? flatItems[activeIndex] : undefined;
+
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    listRef.current
+      ?.querySelector<HTMLElement>(".story-picker-item.active")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, flatItems]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      if (flatItems.length === 0) return;
+      e.preventDefault();
+      setActive((i) => Math.min(Math.min(i, flatItems.length - 1) + 1, flatItems.length - 1));
+    } else if (e.key === "ArrowUp") {
+      if (flatItems.length === 0) return;
+      e.preventDefault();
+      setActive((i) => Math.max(Math.min(i, flatItems.length - 1) - 1, 0));
+    } else if (e.key === "Escape" && onClose) {
+      e.preventDefault();
+      onClose();
+    }
+  };
+
+  let runningIndex = 0;
+
   return (
-    <div className="story-picker-overlay" role="dialog" aria-label={title}>
+    <div className="story-picker-overlay" role="dialog" aria-label={title} onKeyDown={handleKeyDown}>
       <div className="story-picker">
         <div className="story-picker-header">
           <h3>{title}</h3>
@@ -98,14 +130,27 @@ function ArtifactPicker({ candidatesOf, onPick, onClose, title }: ArtifactPicker
           <input
             className="input"
             type="search"
-            placeholder="Filter by name or type…"
+            role="combobox"
             aria-label="Filter artifacts"
+            aria-expanded={flatItems.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={activeItem ? `${listId}-${activeIndex}` : undefined}
+            placeholder="Filter by name or type…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && activeItem) {
+                e.preventDefault();
+                onPick(activeItem.slug);
+              }
+            }}
             autoFocus
           />
         </div>
-        <div className="story-picker-list">
+        <div className="story-picker-list" role="listbox" id={listId} ref={listRef}>
           {groups.length === 0 ? (
             <p className="story-picker-empty">
               {query ? `No artifacts match "${query}".` : "No artifacts available."}
@@ -115,13 +160,19 @@ function ArtifactPicker({ candidatesOf, onPick, onClose, title }: ArtifactPicker
               <div key={cat} className="story-picker-group">
                 <div className="story-picker-group-label">{cat}</div>
                 {items.map((a) => {
+                  const itemIndex = runningIndex++;
+                  const isActive = itemIndex === activeIndex;
                   const type = typeFor(a.type);
                   const color = type?.color ?? "gray-400";
                   return (
                     <button
                       key={a.slug}
+                      id={`${listId}-${itemIndex}`}
                       type="button"
-                      className="story-picker-item"
+                      role="option"
+                      aria-selected={isActive}
+                      className={`story-picker-item${isActive ? " active" : ""}`}
+                      onMouseEnter={() => setActive(itemIndex)}
                       onClick={() => onPick(a.slug)}
                     >
                       <TypeBadge color={color} icon={type?.icon ?? "File"} size={28} />
@@ -525,12 +576,86 @@ export interface StoryGraphProps {
  * next step or the candidate list on the right. Candidates are addressed by
  * their artifact slug; step columns by their step index.
  */
-type StoryCursor =
+export type StoryCursor =
   | { col: "start" }
   | { col: "prev"; index: number }
   | { col: "focus" }
   | { col: "next"; index: number }
-  | { col: "candidate"; slug: string };
+  | { col: "candidate"; slug: string }
+  | { col: "add" };
+
+export interface StoryCursorContext {
+  selectionType: StorySelection["type"];
+  prevIndex: number | null;
+  hasFocus: boolean;
+  nextIndex: number | null;
+  candidateSlugs: readonly string[];
+  canAddStep: boolean;
+}
+
+export function resolveStoryCursor(cursor: StoryCursor | null, ctx: StoryCursorContext): StoryCursor | null {
+  if (cursor) {
+    switch (cursor.col) {
+      case "start":
+        if (ctx.prevIndex === null) return cursor;
+        break;
+      case "prev":
+        if (ctx.prevIndex === cursor.index) return cursor;
+        break;
+      case "focus":
+        if (ctx.hasFocus) return cursor;
+        break;
+      case "next":
+        if (ctx.nextIndex === cursor.index) return cursor;
+        break;
+      case "candidate":
+        if (ctx.nextIndex === null && ctx.candidateSlugs.includes(cursor.slug)) return cursor;
+        break;
+      case "add":
+        if (ctx.nextIndex === null && ctx.candidateSlugs.length === 0 && ctx.canAddStep) return cursor;
+        break;
+    }
+  }
+  if (ctx.selectionType === "start" && ctx.prevIndex === null) return { col: "start" };
+  if (ctx.hasFocus) return { col: "focus" };
+  return null;
+}
+
+export function moveStoryCursor(
+  cursor: StoryCursor | null,
+  key: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown",
+  ctx: StoryCursorContext,
+): StoryCursor | null {
+  const cur = resolveStoryCursor(cursor, ctx);
+  if (!cur) return cur;
+
+  if (key === "ArrowLeft") {
+    if (cur.col === "next" || cur.col === "candidate" || cur.col === "add") {
+      return ctx.hasFocus ? { col: "focus" } : cur;
+    }
+    if (cur.col === "focus") return ctx.prevIndex !== null ? { col: "prev", index: ctx.prevIndex } : { col: "start" };
+    return cur;
+  }
+
+  if (key === "ArrowRight") {
+    if (cur.col === "start" || cur.col === "prev") return ctx.hasFocus ? { col: "focus" } : cur;
+    if (cur.col === "focus") {
+      if (ctx.nextIndex !== null) return { col: "next", index: ctx.nextIndex };
+      if (ctx.candidateSlugs.length > 0) return { col: "candidate", slug: ctx.candidateSlugs[0]! };
+      if (ctx.canAddStep) return { col: "add" };
+    }
+    return cur;
+  }
+
+  if (cur.col === "candidate") {
+    const idx = ctx.candidateSlugs.indexOf(cur.slug);
+    if (idx < 0) return cur;
+    const nextIdx = key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(ctx.candidateSlugs.length - 1, idx + 1);
+    return nextIdx === idx ? cur : { col: "candidate", slug: ctx.candidateSlugs[nextIdx]! };
+  }
+
+  return cur;
+}
 
 export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onStoryChange, onEditStoryDescription, onEditStepArtifact, onAddCandidateStep }: StoryGraphProps) {
   const { bySlug } = useData();
@@ -542,6 +667,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
   const [pickingNext, setPickingNext] = useState(false);
   const [addingBusy, setAddingBusy] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [cursor, setCursor] = useState<StoryCursor | null>(null);
 
   const focusStep = selection.type === "step" ? selection.index : null;
 
@@ -645,6 +771,40 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
 
   // Ref into the focused step's inline description editor (Enter / Ctrl+D target).
   const focusDescRef = useRef<MarkdownDescriptionHandle>(null);
+  const addStepBtnRef = useRef<HTMLButtonElement>(null);
+
+  const cursorCtx = useMemo<StoryCursorContext>(
+    () => ({
+      selectionType: selection.type,
+      prevIndex: prevStep?.index ?? null,
+      hasFocus: currentStep !== null,
+      nextIndex: nextStep?.index ?? null,
+      candidateSlugs: nextStep ? [] : candidates.map((c) => c.artifact.slug),
+      canAddStep: nextStep === null && candidates.length === 0 && !addingBusy,
+    }),
+    [selection.type, prevStep, currentStep, nextStep, candidates, addingBusy],
+  );
+  const effectiveCursor = useMemo(() => resolveStoryCursor(cursor, cursorCtx), [cursor, cursorCtx]);
+
+  const cursorCtxRef = useRef(cursorCtx);
+  cursorCtxRef.current = cursorCtx;
+  const effectiveCursorRef = useRef(effectiveCursor);
+  effectiveCursorRef.current = effectiveCursor;
+  const currentStepRef = useRef(currentStep);
+  currentStepRef.current = currentStep;
+  const modalOpenRef = useRef(false);
+  modalOpenRef.current = pickingStart || pickingNext || removeTarget !== null;
+
+  // Reset keyboard cursor when switching stories or changing selection.
+  useEffect(() => {
+    setCursor(null);
+  }, [story.id, selection.type, focusStep]);
+
+  // Keep keyboard-selected nodes (e.g. long candidate lists) scrolled into view.
+  useEffect(() => {
+    if (!cursor) return;
+    graphRef.current?.querySelector<HTMLElement>("[data-graph-cursor='true']")?.scrollIntoView({ block: "nearest" });
+  }, [cursor]);
 
   const handleAddFirstStep = useCallback(async (slug: string) => {
     setPickingStart(false);
@@ -674,6 +834,134 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
       setAddingBusy(false);
     }
   }, [toast]);
+
+  const handleAddNextStepRef = useRef(handleAddNextStep);
+  handleAddNextStepRef.current = handleAddNextStep;
+
+  // ── Keyboard navigation ───────────────────────────────────────────────────
+  // Mirrors the artifact graph shortcuts:
+  //   - Arrow keys move the cursor across start/prev, focus, and next/candidates
+  //   - Enter on a neighbor moves it into focus (or adds a candidate step);
+  //     Enter on the focused step starts editing its description
+  //   - Ctrl/Cmd+D on the focused step starts editing its artifact markdown in
+  //     the artifact sidebar; when the start icon is selected, it starts editing
+  //     the story description in the story sidebar; on a neighbor, it focuses it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (stepsRef.current.length === 0 || modalOpenRef.current) return;
+
+      const active = document.activeElement;
+      const tag = (active as HTMLElement | null)?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        (active as HTMLElement | null)?.isContentEditable
+      ) {
+        return;
+      }
+      if (
+        active instanceof HTMLElement &&
+        active.closest?.(".sidebar, .mdd-editor-box, .md-editor, .story-picker-overlay, dialog, .md-dialog, .cs-overlay, .menu, [role='menu']")
+      ) {
+        return;
+      }
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        const next = moveStoryCursor(
+          effectiveCursorRef.current,
+          e.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown",
+          cursorCtxRef.current,
+        );
+        setCursor(next);
+        if (next?.col === "add") addStepBtnRef.current?.focus();
+        else graphRef.current?.focus();
+        return;
+      }
+
+      const cur = effectiveCursorRef.current;
+      if (!cur) return;
+
+      if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        // Don't hijack Enter when a non-node button or link has keyboard focus.
+        if (
+          active instanceof HTMLElement &&
+          (active.tagName === "BUTTON" || active.tagName === "A" || active.getAttribute("role") === "button") &&
+          !active.matches("[data-node], .story-candidate-node")
+        ) {
+          return;
+        }
+        e.preventDefault();
+        switch (cur.col) {
+          case "start":
+            if (selectionTypeRef.current !== "start") onSelectStartRef.current();
+            break;
+          case "prev":
+          case "next":
+            onSelectStepRef.current(cur.index);
+            break;
+          case "focus":
+            if (selectionTypeRef.current === "start") {
+              const step = currentStepRef.current;
+              if (step) onSelectStepRef.current(step.index);
+            } else {
+              focusDescRef.current?.startEditing();
+            }
+            break;
+          case "candidate":
+            if (onAddCandidateStepRef.current) onAddCandidateStepRef.current(cur.slug);
+            else void handleAddNextStepRef.current(cur.slug);
+            break;
+          case "add":
+            setPickingNext(true);
+            break;
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        switch (cur.col) {
+          case "start":
+            if (selectionTypeRef.current === "start") onEditStoryDescriptionRef.current?.();
+            else onSelectStartRef.current();
+            break;
+          case "prev":
+          case "next":
+            onSelectStepRef.current(cur.index);
+            break;
+          case "focus":
+            if (selectionTypeRef.current === "step") {
+              onEditStepArtifactRef.current?.();
+            } else {
+              const step = currentStepRef.current;
+              if (step) onSelectStepRef.current(step.index);
+            }
+            break;
+          case "candidate":
+            if (onAddCandidateStepRef.current) onAddCandidateStepRef.current(cur.slug);
+            else void handleAddNextStepRef.current(cur.slug);
+            break;
+        }
+        return;
+      }
+
+      if ((e.key === "Delete" || e.key === "Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (cur.col === "focus" && currentStepRef.current) {
+          e.preventDefault();
+          setRemoveTarget(currentStepRef.current.index);
+        } else if (cur.col === "prev" || cur.col === "next") {
+          e.preventDefault();
+          setRemoveTarget(cur.index);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const handleRemoveConfirm = useCallback(async () => {
     if (removeTarget === null) return;
@@ -759,7 +1047,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
 
   return (
     <>
-      <div className="story-graph" ref={graphRef}>
+      <div className="story-graph" ref={graphRef} tabIndex={-1} aria-label="Story graph">
         {/* Header row: step badges / candidates heading */}
         <div className="story-row story-head-row">
           <div className="story-cell in">
@@ -791,9 +1079,18 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
         <div className="story-row story-node-row">
           <div className="story-cell in">
             {prevStep && prevArtifact ? (
-              <StepNode artifact={prevArtifact} role="prev" onFocus={selectPrev} />
+              <StepNode
+                artifact={prevArtifact}
+                role="prev"
+                onFocus={selectPrev}
+                cursor={effectiveCursor?.col === "prev" && effectiveCursor.index === prevStep.index}
+              />
             ) : (
-              <StartNode selected={selection.type === "start"} onSelect={onSelectStart} />
+              <StartNode
+                selected={selection.type === "start"}
+                onSelect={onSelectStart}
+                cursor={effectiveCursor?.col === "start"}
+              />
             )}
           </div>
           <div className="story-cell focus">
@@ -802,12 +1099,18 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
                 artifact={focusedArtifact}
                 role="focus"
                 onFocus={selection.type === "start" ? selectCurrent : undefined}
+                cursor={effectiveCursor?.col === "focus"}
               />
             ) : null}
           </div>
           <div className="story-cell out">
             {nextStep && nextArtifact ? (
-              <StepNode artifact={nextArtifact} role="next" onFocus={selectNext} />
+              <StepNode
+                artifact={nextArtifact}
+                role="next"
+                onFocus={selectNext}
+                cursor={effectiveCursor?.col === "next" && effectiveCursor.index === nextStep.index}
+              />
             ) : candidates.length > 0 ? (
               <div className="story-candidates">
                 {candidates.map(({ artifact, label }) => (
@@ -816,6 +1119,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
                     artifact={artifact}
                     label={label}
                     onPick={pickCandidate}
+                    cursor={effectiveCursor?.col === "candidate" && effectiveCursor.slug === artifact.slug}
                   />
                 ))}
               </div>
@@ -823,8 +1127,10 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
               <div className="story-no-candidates">
                 <span className="none">End of story</span>
                 <button
+                  ref={addStepBtnRef}
                   type="button"
                   className="btn ghost"
+                  data-graph-cursor={effectiveCursor?.col === "add" ? "true" : undefined}
                   disabled={addingBusy}
                   onClick={openNextPicker}
                 >
@@ -844,7 +1150,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
           </div>
           <div className="story-cell focus">
             {currentStep && focusedArtifact ? (
-              <StepDesc step={currentStep} storyId={stableStory.id} editable onSaved={savedCurrent!} />
+              <StepDesc step={currentStep} storyId={stableStory.id} editable onSaved={savedCurrent!} descRef={focusDescRef} />
             ) : null}
           </div>
           <div className="story-cell out">

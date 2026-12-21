@@ -3,6 +3,7 @@ import type { ArtifactSummary } from "../shared/types";
 import { buildGraph } from "./graph-model";
 import { parseHash, toHash } from "./route";
 import { searchArtifacts } from "./search";
+import { moveStoryCursor, resolveStoryCursor, type StoryCursorContext } from "./StoryGraph";
 
 const artifact = (slug: string, name: string, type: string, relationships: ArtifactSummary["relationships"] = [], tags: string[] = []) =>
   ({ slug, name, type, version: 1, file: `${slug}.v1.md`, relationships, tags }) satisfies ArtifactSummary;
@@ -81,5 +82,90 @@ describe("buildGraph", () => {
       { slug: "entity-b", exists: true, artifact: b, labels: [], category: undefined },
       { slug: "entity-gone", exists: false, artifact: null, labels: ["uses"], category: undefined },
     ]);
+  });
+});
+
+describe("story graph cursor navigation", () => {
+  const startCtx: StoryCursorContext = {
+    selectionType: "start",
+    prevIndex: null,
+    hasFocus: true,
+    nextIndex: 2,
+    candidateSlugs: [],
+    canAddStep: false,
+  };
+
+  const midCtx: StoryCursorContext = {
+    selectionType: "step",
+    prevIndex: 1,
+    hasFocus: true,
+    nextIndex: 3,
+    candidateSlugs: [],
+    canAddStep: false,
+  };
+
+  const endWithCandidatesCtx: StoryCursorContext = {
+    selectionType: "step",
+    prevIndex: null,
+    hasFocus: true,
+    nextIndex: null,
+    candidateSlugs: ["c-one", "c-two", "c-three"],
+    canAddStep: false,
+  };
+
+  const endNoCandidatesCtx: StoryCursorContext = {
+    selectionType: "step",
+    prevIndex: 1,
+    hasFocus: true,
+    nextIndex: null,
+    candidateSlugs: [],
+    canAddStep: true,
+  };
+
+  const endAddingBusyCtx: StoryCursorContext = {
+    ...endNoCandidatesCtx,
+    canAddStep: false,
+  };
+
+  it("defaults cursor to start when start is selected, and to focus when a step is selected", () => {
+    expect(resolveStoryCursor(null, startCtx)).toEqual({ col: "start" });
+    expect(resolveStoryCursor(null, midCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor(null, endWithCandidatesCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "candidate", slug: "removed" }, endWithCandidatesCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "prev", index: 99 }, midCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "start" }, midCtx)).toEqual({ col: "focus" });
+  });
+
+  it("moves horizontally between start/prev, focus, and next", () => {
+    expect(moveStoryCursor(null, "ArrowLeft", startCtx)).toEqual({ col: "start" });
+    expect(moveStoryCursor(null, "ArrowRight", startCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "focus" }, "ArrowRight", startCtx)).toEqual({ col: "next", index: 2 });
+    expect(moveStoryCursor({ col: "next", index: 2 }, "ArrowRight", startCtx)).toEqual({ col: "next", index: 2 });
+    expect(moveStoryCursor({ col: "next", index: 2 }, "ArrowLeft", startCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "focus" }, "ArrowLeft", startCtx)).toEqual({ col: "start" });
+
+    expect(moveStoryCursor(null, "ArrowLeft", midCtx)).toEqual({ col: "prev", index: 1 });
+    expect(moveStoryCursor({ col: "prev", index: 1 }, "ArrowLeft", midCtx)).toEqual({ col: "prev", index: 1 });
+    expect(moveStoryCursor({ col: "prev", index: 1 }, "ArrowRight", midCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "focus" }, "ArrowRight", midCtx)).toEqual({ col: "next", index: 3 });
+  });
+
+  it("moves into and vertically across candidates, clamping at ends", () => {
+    expect(moveStoryCursor(null, "ArrowRight", endWithCandidatesCtx)).toEqual({ col: "candidate", slug: "c-one" });
+    expect(moveStoryCursor({ col: "candidate", slug: "c-one" }, "ArrowUp", endWithCandidatesCtx)).toEqual({ col: "candidate", slug: "c-one" });
+    expect(moveStoryCursor({ col: "candidate", slug: "c-one" }, "ArrowDown", endWithCandidatesCtx)).toEqual({ col: "candidate", slug: "c-two" });
+    expect(moveStoryCursor({ col: "candidate", slug: "c-two" }, "ArrowDown", endWithCandidatesCtx)).toEqual({ col: "candidate", slug: "c-three" });
+    expect(moveStoryCursor({ col: "candidate", slug: "c-three" }, "ArrowDown", endWithCandidatesCtx)).toEqual({ col: "candidate", slug: "c-three" });
+    expect(moveStoryCursor({ col: "candidate", slug: "c-two" }, "ArrowLeft", endWithCandidatesCtx)).toEqual({ col: "focus" });
+  });
+
+  it("moves to the add step button when moving right at the end with no candidates", () => {
+    expect(moveStoryCursor(null, "ArrowRight", endNoCandidatesCtx)).toEqual({ col: "add" });
+    expect(moveStoryCursor({ col: "add" }, "ArrowRight", endNoCandidatesCtx)).toEqual({ col: "add" });
+    expect(moveStoryCursor({ col: "add" }, "ArrowLeft", endNoCandidatesCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "add" }, endAddingBusyCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor(null, "ArrowRight", endAddingBusyCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "focus" }, "ArrowUp", midCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "focus" }, "ArrowDown", midCtx)).toEqual({ col: "focus" });
   });
 });

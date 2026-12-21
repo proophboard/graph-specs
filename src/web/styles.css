@@ -1284,6 +1284,7 @@ dialog p { margin: 0; line-height: 1.5; }
   position: relative;
   min-height: 0;
 }
+.story-graph:focus { outline: none; }
 .story-graph .edges {
   position: absolute; inset: 0; pointer-events: none; overflow: visible;
 }
@@ -1351,7 +1352,8 @@ dialog p { margin: 0; line-height: 1.5; }
   opacity: 0.75;
   transition: opacity 0.15s, box-shadow 0.15s;
 }
-.story-step-clickable:hover { opacity: 1; box-shadow: var(--shadow-lift); }
+.story-step-clickable:hover,
+.story-step-clickable[data-graph-cursor="true"] { opacity: 1; box-shadow: var(--shadow-lift); }
 
 /* The focus node may also carry .story-step-clickable (when the start node is
    selected); it stays fully interactive so the user can re-select the step. */
@@ -1471,7 +1473,8 @@ dialog p { margin: 0; line-height: 1.5; }
   color: hsl(var(--foreground));
   transition: background 0.1s;
 }
-.story-picker-item:hover { background: hsl(var(--accent)); }
+.story-picker-item:hover,
+.story-picker-item.active { background: hsl(var(--accent)); }
 .story-picker-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .story-picker-item-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -1505,6 +1508,11 @@ dialog p { margin: 0; line-height: 1.5; }
   background: hsl(var(--primary) / 0.18);
   border-color: hsl(var(--primary));
   box-shadow: 0 0 0 4px hsl(var(--primary) / 0.15);
+}
+.story-start-btn[data-graph-cursor="true"] {
+  background: hsl(var(--primary) / 0.18);
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 5px hsl(var(--primary) / 0.18), 0 0 24px -4px hsl(var(--primary) / 0.4);
 }
 .story-start-label {
   font-size: 11px;
