@@ -84,36 +84,54 @@ export class ArtifactIndex {
 
   /** Markdown body (without frontmatter) of the indexed version. */
   async readContent(entry: IndexEntry): Promise<string> {
-    return splitFrontmatter(await readFile(join(this.specsRoot, "artifacts", entry.file), "utf8")).body;
+    return splitFrontmatter(await readFile(join(this.specsRoot, entry.file), "utf8")).body;
   }
 
   private async doRefresh(): Promise<void> {
-    const dir = join(this.specsRoot, "artifacts");
-    let files: string[];
-    try {
-      files = await readdir(dir);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      files = [];
-    }
+    const artifactsDir = join(this.specsRoot, "artifacts");
 
-    // latest version per slug
-    const latest = new Map<string, { file: string; version: number }>();
-    for (const file of files) {
-      const m = ARTIFACT_FILE_NAME.exec(file);
+    // Walk one level of subdirectories: artifacts/<type-kebab>/<slug>.v<n>.md
+    // Also accept files directly in artifacts/ for backward compatibility.
+    const allFiles: { relPath: string; absPath: string }[] = [];
+    const walkDir = async (dir: string, prefix: string): Promise<void> => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.isDirectory()) {
+          await walkDir(join(dir, entry.name), `${prefix}${entry.name}/`);
+        } else if (ARTIFACT_FILE_NAME.test(entry.name)) {
+          allFiles.push({ relPath: `${prefix}${entry.name}`, absPath: join(dir, entry.name) });
+        }
+      }
+    };
+    await walkDir(artifactsDir, "");
+
+    // latest version per slug (relPath is relative to the artifacts/ dir)
+    const latest = new Map<string, { relPath: string; version: number }>();
+    for (const { relPath } of allFiles) {
+      const fileName = relPath.includes("/") ? relPath.slice(relPath.lastIndexOf("/") + 1) : relPath;
+      const m = ARTIFACT_FILE_NAME.exec(fileName);
       if (!m) continue;
       const slug = m[1] as string;
       const version = Number(m[2]);
-      if (version > (latest.get(slug)?.version ?? 0)) latest.set(slug, { file, version });
+      if (version > (latest.get(slug)?.version ?? 0)) latest.set(slug, { relPath, version });
     }
 
+    // file stored in IndexEntry is the full path relative to specsRoot, e.g. artifacts/entity/entity-a.v1.md
     const next = new Map<string, IndexEntry>();
-    const toLoad: { slug: string; file: string; version: number; mtimeMs: number; size: number; ino: number }[] = [];
+    const toLoad: { slug: string; file: string; absPath: string; version: number; mtimeMs: number; size: number; ino: number }[] = [];
     let changed = false;
-    for (const [slug, { file, version }] of latest) {
+    for (const [slug, { relPath, version }] of latest) {
+      const absPath = join(artifactsDir, relPath);
+      const file = `artifacts/${relPath}`;
       let s;
       try {
-        s = await stat(join(dir, file));
+        s = await stat(absPath);
       } catch {
         continue; // vanished between readdir and stat
       }
@@ -121,14 +139,14 @@ export class ArtifactIndex {
       if (cached && cached.file === file && cached.mtimeMs === s.mtimeMs && cached.size === s.size && cached.ino === s.ino) {
         next.set(slug, cached);
       } else {
-        toLoad.push({ slug, file, version, mtimeMs: s.mtimeMs, size: s.size, ino: s.ino });
+        toLoad.push({ slug, file, absPath, version, mtimeMs: s.mtimeMs, size: s.size, ino: s.ino });
       }
     }
     for (let i = 0; i < toLoad.length; i += BATCH) {
       await Promise.all(
         toLoad.slice(i, i + BATCH).map(async (item) => {
           try {
-            const { data, body } = splitFrontmatter(await readFile(join(dir, item.file), "utf8"));
+            const { data, body } = splitFrontmatter(await readFile(item.absPath, "utf8"));
             next.set(item.slug, {
               slug: item.slug,
               name: typeof data.name === "string" ? data.name : item.slug,

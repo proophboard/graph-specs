@@ -27,6 +27,22 @@ export function artifactFileName(slug: string, version: number | string): string
   return typeof version === "number" ? `${slug}.v${version}.md` : `${slug}.${version}.md`;
 }
 
+/**
+ * Relative path from the specs root to the type subfolder: `artifacts/<type-kebab>`.
+ * Pass the kebab-case type name (e.g. `toKebabCase(type.name)`).
+ */
+export function artifactDir(typeKebab: string): string {
+  return `artifacts/${typeKebab}`;
+}
+
+/**
+ * Relative path from the specs root to a versioned artifact file:
+ * `artifacts/<type-kebab>/<slug>.v<version>.md`.
+ */
+export function artifactPath(typeKebab: string, slug: string, version: number | string): string {
+  return `${artifactDir(typeKebab)}/${artifactFileName(slug, version)}`;
+}
+
 /** Body after the frontmatter: empty, or a blank line + content with trailing whitespace trimmed. */
 export function renderBody(content: string): string {
   return content === "" ? "" : "\n" + content.replace(/\s+$/, "") + "\n";
@@ -55,24 +71,36 @@ export async function findType(specsRoot: string, typeName: string): Promise<Art
   }
 }
 
-export async function slugExists(artifactsDir: string, slug: string): Promise<boolean> {
-  let files: string[];
-  try {
-    files = await readdir(artifactsDir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw err;
-  }
+export async function slugExists(specsRoot: string, slug: string): Promise<boolean> {
+  const artifactsDir = join(specsRoot, "artifacts");
   const versioned = new RegExp(`^${slug}\\.v\\d+\\.md$`);
-  return files.some((f) => versioned.test(f));
+
+  const checkDir = async (dir: string): Promise<boolean> => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw err;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (await checkDir(join(dir, entry.name))) return true;
+      } else if (versioned.test(entry.name)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return checkDir(artifactsDir);
 }
 
 /**
  * Command: Add Artifact.
- * Writes `<specsRoot>/artifacts/<slug>.<currentVersion>.md` with frontmatter (name, type, version) and the content.
- * The slug is `<type-kebab>-<name-kebab>`. The version label defaults to "v1" and can be overridden via
- * `currentVersion` (from pb.graph-specs.json). Rejects if the artifact type does not exist or an artifact
- * with the same slug already exists (in any version).
+ * Writes `<specsRoot>/artifacts/<type-kebab>/<slug>.<currentVersion>.md` with frontmatter (name, type, version)
+ * and the content. The slug is `<type-kebab>-<name-kebab>`. The version label defaults to "v1" and can be
+ * overridden via `currentVersion` (from pb.graph-specs.json). Rejects if the artifact type does not exist or
+ * an artifact with the same slug already exists (in any version).
  */
 export async function addArtifact(
   specsRoot: string,
@@ -97,16 +125,17 @@ export async function addArtifact(
   const slug = artifactSlug(type.name, name);
   // Extract the numeric version from the label (e.g. "v2" → 2) for the frontmatter field.
   const versionNum = Number(currentVersion.slice(1));
-  const file = artifactFileName(slug, currentVersion);
-  const dir = join(specsRoot, "artifacts");
+  const typeKebab = toKebabCase(type.name);
+  const file = artifactPath(typeKebab, slug, currentVersion);
+  const dir = join(specsRoot, artifactDir(typeKebab));
   const conflict = () =>
     new CommandError("conflict", `An artifact named "${name.trim()}" already exists (slug "${slug}")`);
 
-  if (await slugExists(dir, slug)) throw conflict();
+  if (await slugExists(specsRoot, slug)) throw conflict();
   await mkdir(dir, { recursive: true });
   try {
     // "wx": never overwrite, even if a concurrent call created the file after the check above.
-    await writeFile(join(dir, file), renderArtifact({ name: name.trim(), type: type.name, version: versionNum }, content), {
+    await writeFile(join(specsRoot, file), renderArtifact({ name: name.trim(), type: type.name, version: versionNum }, content), {
       flag: "wx",
     });
   } catch (err) {

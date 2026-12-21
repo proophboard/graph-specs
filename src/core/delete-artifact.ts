@@ -45,11 +45,15 @@ export function deleteArtifact(specsRoot: string, input: DeleteArtifactInput): P
     if (!index.get(slug)) throw new CommandError("not-found", `No artifact with slug "${slug}"`);
     const relationships = index.relationshipsOf(slug).filter((r) => r.exists);
 
-    const own: string[] = [];
-    const inGraph = new Set(index.all().map((e) => `artifacts/${e.file}`));
+    // entry.file is now the full specsRoot-relative path, e.g. artifacts/entity/entity-a.v1.md
+    const inGraph = new Set(index.all().map((e) => e.file));
     const specs = (await listSpecs(specsRoot)).map((s) => s.path);
+    const own: string[] = [];
     for (const path of specs) {
-      const m = ARTIFACT_FILE_NAME.exec(path.startsWith("artifacts/") ? path.slice("artifacts/".length) : "");
+      // Extract filename from any depth under artifacts/
+      if (!path.startsWith("artifacts/")) continue;
+      const fileName = path.slice(path.lastIndexOf("/") + 1);
+      const m = ARTIFACT_FILE_NAME.exec(fileName);
       if (m && m[1] === slug) own.push(path);
     }
     const others = specs.filter((p) => !own.includes(p) && !inGraph.has(p));

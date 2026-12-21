@@ -63,7 +63,7 @@ export interface ArtifactType {
   category?: string;
 }
 
-/** An artifact, stored as `<specsRoot>/artifacts/<slug>.v<version>.md`. */
+/** An artifact, stored as `<specsRoot>/artifacts/<type-kebab>/<slug>.v<version>.md`. */
 export interface ArtifactMeta {
   name: string;
   /** `<type-kebab>-<name-kebab>`; part of the file name. */

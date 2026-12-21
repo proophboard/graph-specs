@@ -1,11 +1,11 @@
-import { readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactMeta } from "../shared/types.js";
 import { artifactFileName, renderBody } from "./add-artifact.js";
-import { ARTIFACT_FILE_NAME } from "./artifact-index.js";
 import { CommandError } from "./errors.js";
 import { exclusive } from "./lock.js";
 import { frontmatterBlock, splitFrontmatter } from "./markdown.js";
+import { scanArtifacts, latestVersion } from "./file-plan.js";
 
 export interface ChangeArtifactMarkdownInput {
   /** Slug of the artifact. */
@@ -41,29 +41,32 @@ export function changeArtifactMarkdown(
     if (typeof slug !== "string" || slug === "") throw new CommandError("validation", "slug is required");
     if (typeof content !== "string") throw new CommandError("validation", "content must be a string");
 
-    let files: string[] = [];
-    try {
-      files = await readdir(join(specsRoot, "artifacts"));
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    }
-    let latestVersion = 0;
-    for (const file of files) {
-      const m = ARTIFACT_FILE_NAME.exec(file);
-      if (m && m[1] === slug) latestVersion = Math.max(latestVersion, Number(m[2]));
-    }
-    if (latestVersion === 0) throw new CommandError("not-found", `No artifact with slug "${slug}"`);
+    const scan = await scanArtifacts(specsRoot);
+    const latest = latestVersion(scan, slug);
+    if (latest === undefined) throw new CommandError("not-found", `No artifact with slug "${slug}"`);
 
     // Determine which file to write.
-    // When currentVersion is set, extract its numeric part and check if that file already exists.
-    const targetVersion = currentVersion ? Number(currentVersion.slice(1)) : latestVersion;
-    const file = artifactFileName(slug, currentVersion ?? latestVersion);
-    const path = join(specsRoot, "artifacts", file);
+    const targetVersion = currentVersion ? Number(currentVersion.slice(1)) : latest;
+    // Use the scanned path for the target version if it exists; construct it for a new version file.
+    const targetKey = `${slug}\0${targetVersion}`;
+    const latestPath = scan.paths.get(`${slug}\0${latest}`)!;
+    const existingTargetPath = scan.paths.get(targetKey);
+
+    // The file path: use the existing scanned path if the target version already exists;
+    // otherwise derive the path by keeping the same type subfolder as the latest version.
+    const file = existingTargetPath
+      ? existingTargetPath
+      : (() => {
+          // New version file: same subfolder as the latest version.
+          const latestDir = latestPath.slice(0, latestPath.lastIndexOf("/") + 1); // e.g. "artifacts/entity/"
+          return `${latestDir}${artifactFileName(slug, currentVersion!)}`;
+        })();
+    const path = join(specsRoot, file);
 
     // Read frontmatter from the target file if it exists, otherwise from the latest version file.
     const sourcePath =
-      currentVersion && targetVersion !== latestVersion
-        ? join(specsRoot, "artifacts", artifactFileName(slug, latestVersion))
+      currentVersion && targetVersion !== latest
+        ? join(specsRoot, latestPath)
         : path;
 
     const original = await readFile(sourcePath, "utf8");
@@ -72,7 +75,7 @@ export function changeArtifactMarkdown(
 
     // If we're writing to a different version file, update the version field in the frontmatter.
     const updatedBlock =
-      currentVersion && targetVersion !== latestVersion
+      currentVersion && targetVersion !== latest
         ? block.replace(/^version: \d+$/m, `version: ${targetVersion}`)
         : block;
 

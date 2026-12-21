@@ -253,7 +253,7 @@ async function main(argv: string[]): Promise<number> {
       if (!config) throw new Error(`No ${CONFIG_FILE} found in ${cwd}. Run \`graph-specs init\` first.`);
       const { name, type, content } = values;
       const artifact = await addArtifact(resolveSpecsRoot(cwd, config), { name, type, content, currentVersion: config.currentVersion });
-      console.log(`Added artifact "${artifact.name}" (artifacts/${artifact.file})`);
+      console.log(`Added artifact "${artifact.name}" (${artifact.file})`);
       return 0;
     }
     case "rename-artifact": {
@@ -275,7 +275,7 @@ async function main(argv: string[]): Promise<number> {
         content: values.content,
         currentVersion: config.currentVersion,
       });
-      console.log(`Changed markdown of "${artifact.name}" (artifacts/${artifact.file})`);
+      console.log(`Changed markdown of "${artifact.name}" (${artifact.file})`);
       return 0;
     }
     case "delete-artifact": {

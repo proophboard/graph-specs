@@ -1,6 +1,7 @@
-import { readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { artifactFileName } from "./add-artifact.js";
+import { artifactDir, artifactPath } from "./add-artifact.js";
+import { toKebabCase } from "./add-artifact-type.js";
 import { ARTIFACT_FILE_NAME } from "./artifact-index.js";
 import { CommandError } from "./errors.js";
 import { escapeLinkText, rewriteArtifactLinks, splitFrontmatter, updateFrontmatter } from "./markdown.js";
@@ -29,6 +30,11 @@ export async function writeAtomic(path: string, content: string): Promise<void> 
 export interface ArtifactScan {
   /** Version numbers per slug, ascending. */
   versions: Map<string, number[]>;
+  /**
+   * Full path relative to specsRoot for each (slug, version) pair.
+   * Key: `${slug}\0${version}`, value: e.g. `artifacts/entity/entity-a.v1.md`.
+   */
+  paths: Map<string, string>;
 }
 
 export function latestVersion(scan: ArtifactScan, slug: string): number | undefined {
@@ -36,20 +42,35 @@ export function latestVersion(scan: ArtifactScan, slug: string): number | undefi
 }
 
 export async function scanArtifacts(specsRoot: string): Promise<ArtifactScan> {
-  let files: string[] = [];
-  try {
-    files = await readdir(join(specsRoot, "artifacts"));
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-  }
+  const artifactsDir = join(specsRoot, "artifacts");
   const versions = new Map<string, number[]>();
-  for (const file of files) {
-    const m = ARTIFACT_FILE_NAME.exec(file);
-    if (!m) continue;
-    (versions.get(m[1] as string) ?? versions.set(m[1] as string, []).get(m[1] as string)!).push(Number(m[2]));
-  }
+  const paths = new Map<string, string>();
+
+  const walkDir = async (dir: string, prefix: string): Promise<void> => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        await walkDir(join(dir, entry.name), `${prefix}${entry.name}/`);
+      } else {
+        const m = ARTIFACT_FILE_NAME.exec(entry.name);
+        if (!m) continue;
+        const slug = m[1] as string;
+        const version = Number(m[2]);
+        (versions.get(slug) ?? versions.set(slug, []).get(slug)!).push(version);
+        paths.set(`${slug}\0${version}`, `artifacts/${prefix}${entry.name}`);
+      }
+    }
+  };
+  await walkDir(artifactsDir, "");
+
   for (const list of versions.values()) list.sort((a, b) => a - b);
-  return { versions };
+  return { versions, paths };
 }
 
 export interface Move {
@@ -71,17 +92,18 @@ export interface FilePlan {
   deleted: string[];
   /** Files whose content changed, by their path after the command. */
   updatedFiles: string[];
+  /** New type subdirectories that must be created before writing (relative to specs root). */
+  newDirs?: string[];
 }
 
 export function emptyPlan(): FilePlan {
   return { renamedFiles: [], created: [], rewritten: [], deleted: [], updatedFiles: [] };
 }
 
-const artifactPath = (slug: string, version: number) => `artifacts/${artifactFileName(slug, version)}`;
-
 /**
  * Plans moving artifacts to new slugs:
- * - all versions of a moved artifact are renamed and get the new name/type in their frontmatter;
+ * - all versions of a moved artifact are renamed into the new type subfolder and get the new name/type
+ *   in their frontmatter;
  * - links to the old slugs are rewritten, all mappings in one pass, in every markdown file under the specs root
  *   except older versions of other artifacts (history). Link text is updated only if it equals the old name.
  * Throws `conflict` if a new slug is taken or two moves end up with the same slug.
@@ -110,9 +132,11 @@ export async function planMoves(specsRoot: string, moves: Move[], scan: Artifact
 
   // files of the moved artifacts
   const ownPaths = new Set<string>();
+  const newTypeDirs = new Set<string>();
   for (const m of moves) {
+    const newTypeKebab = toKebabCase(m.newType);
     for (const version of scan.versions.get(m.oldSlug) ?? []) {
-      const from = artifactPath(m.oldSlug, version);
+      const from = scan.paths.get(`${m.oldSlug}\0${version}`)!;
       ownPaths.add(from);
       const original = await readFile(join(specsRoot, from), "utf8");
       const { data } = splitFrontmatter(original);
@@ -120,8 +144,9 @@ export async function planMoves(specsRoot: string, moves: Move[], scan: Artifact
       if (data.name !== m.newName) updates.name = m.newName;
       if (data.type !== m.newType) updates.type = m.newType;
       const content = rewrite(Object.keys(updates).length > 0 ? updateFrontmatter(original, updates, version) : original);
-      const to = artifactPath(m.newSlug, version);
+      const to = artifactPath(newTypeKebab, m.newSlug, version);
       if (from !== to) {
+        newTypeDirs.add(artifactDir(newTypeKebab));
         plan.renamedFiles.push({ from, to });
         plan.created.push({ path: to, content });
         plan.deleted.push(from);
@@ -132,15 +157,22 @@ export async function planMoves(specsRoot: string, moves: Move[], scan: Artifact
       }
     }
   }
+  // Record any new type subdirectories so executePlan can mkdir them before writing.
+  (plan as FilePlan & { newDirs?: string[] }).newDirs = [...newTypeDirs];
 
   // all other files that may contain links
   const candidates = (await listSpecs(specsRoot))
     .map((s) => s.path)
     .filter((path) => {
       if (ownPaths.has(path)) return false;
-      const m = ARTIFACT_FILE_NAME.exec(path.startsWith("artifacts/") ? path.slice("artifacts/".length) : "");
-      // older versions of other artifacts are history: leave them alone
-      return !(m && Number(m[2]) !== latestVersion(scan, m[1] as string));
+      // For artifact files at any depth under artifacts/, extract just the filename to match.
+      if (path.startsWith("artifacts/")) {
+        const fileName = path.slice(path.lastIndexOf("/") + 1);
+        const m = ARTIFACT_FILE_NAME.exec(fileName);
+        // older versions of other artifacts are history: leave them alone
+        if (m && Number(m[2]) !== latestVersion(scan, m[1] as string)) return false;
+      }
+      return true;
     });
   await mapBatched(candidates, async (path) => {
     const original = await readFile(join(specsRoot, path), "utf8");
@@ -154,10 +186,14 @@ export async function planMoves(specsRoot: string, moves: Move[], scan: Artifact
 }
 
 /**
- * Applies a plan: creates new files (rolled back if one fails), rewrites files atomically, deletes old files last.
- * Not a transaction; git is the recovery path for a crash in the middle.
+ * Applies a plan: creates new type dirs, creates new files (rolled back if one fails), rewrites files
+ * atomically, deletes old files last. Not a transaction; git is the recovery path for a crash in the middle.
  */
 export async function executePlan(specsRoot: string, plan: FilePlan): Promise<void> {
+  // Ensure new type subdirectories exist before writing.
+  if (plan.newDirs && plan.newDirs.length > 0) {
+    await Promise.all(plan.newDirs.map((d) => mkdir(join(specsRoot, d), { recursive: true })));
+  }
   const createdPaths: string[] = [];
   let current = "";
   try {

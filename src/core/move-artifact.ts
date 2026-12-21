@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { MoveArtifactResult } from "../shared/types.js";
-import { artifactFileName, artifactSlug, findType } from "./add-artifact.js";
+import { artifactSlug, findType } from "./add-artifact.js";
 import { CommandError } from "./errors.js";
 import { executePlan, latestVersion, planMoves, scanArtifacts } from "./file-plan.js";
 import { parseBoolean } from "./list-artifacts.js";
@@ -32,9 +32,8 @@ async function doMove(specsRoot: string, request: MoveRequest): Promise<MoveArti
   const latest = latestVersion(scan, oldSlug);
   if (latest === undefined) throw new CommandError("not-found", `No artifact with slug "${oldSlug}"`);
 
-  const current = splitFrontmatter(
-    await readFile(join(specsRoot, "artifacts", artifactFileName(oldSlug, latest)), "utf8"),
-  ).data;
+  const latestPath = scan.paths.get(`${oldSlug}\0${latest}`)!;
+  const current = splitFrontmatter(await readFile(join(specsRoot, latestPath), "utf8")).data;
   const oldName = typeof current.name === "string" ? current.name : oldSlug;
   const oldType = typeof current.type === "string" ? current.type : "";
   if (oldType === "") throw new CommandError("validation", `Artifact "${oldSlug}" has no type in its frontmatter`);

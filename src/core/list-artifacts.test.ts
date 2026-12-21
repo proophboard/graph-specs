@@ -77,7 +77,7 @@ describe("cache", () => {
     await add("B", "Event");
     expect((await listArtifacts(index)).items).toHaveLength(2);
 
-    const file = join(root, "artifacts", "event-a.v1.md");
+    const file = join(root, "artifacts", "event", "event-a.v1.md");
     await writeFile(file, '---\nname: "A"\ntype: "Event"\nversion: 1\n---\n\n[b](/artifacts/event-b "-> to")\n');
     await utimes(file, new Date(), new Date(Date.now() + 5000)); // make the change visible even on coarse mtimes
     expect(await rels("event-b")).toEqual([{ direction: "incoming", label: "to", slug: "event-a", exists: true }]);
