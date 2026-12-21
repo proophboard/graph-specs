@@ -55,7 +55,7 @@ export interface TagConfigList {
 export interface ArtifactType {
   /** Unique across all types. The file name is the kebab-case version of it. */
   name: string;
-  /** Palette token like "blue-2" (see palette.ts). Themes define what it looks like. */
+  /** Palette token like "blue-200" (see palette.ts). Themes define what it looks like. */
   color: string;
   /** lucide-react icon name in PascalCase, e.g. "ShoppingCart" (same icon set as prooph board). */
   icon: string;

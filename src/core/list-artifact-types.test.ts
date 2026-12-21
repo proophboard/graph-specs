@@ -19,15 +19,15 @@ describe("listArtifactTypes", () => {
   });
 
   it("lists types sorted by name and skips non-type files", async () => {
-    await addArtifactType(root, { name: "Surface", color: "green-2", icon: "Layout" });
-    await addArtifactType(root, { name: "Component", color: "blue-2", icon: "Box" });
+    await addArtifactType(root, { name: "Surface", color: "green-200", icon: "Layout" });
+    await addArtifactType(root, { name: "Component", color: "blue-200", icon: "Box" });
     await writeFile(join(root, "types", ".gitkeep"), "");
     await writeFile(join(root, "types", "broken.json"), "{ nope");
     await writeFile(join(root, "types", "partial.json"), '{"name":"Partial"}');
     expect(await listArtifactTypes(root)).toEqual({
       items: [
-        { name: "Component", color: "blue-2", icon: "Box", file: "component.json" },
-        { name: "Surface", color: "green-2", icon: "Layout", file: "surface.json" },
+        { name: "Component", color: "blue-200", icon: "Box", file: "component.json" },
+        { name: "Surface", color: "green-200", icon: "Layout", file: "surface.json" },
       ],
     });
   });

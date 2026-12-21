@@ -25,40 +25,40 @@ describe("toKebabCase", () => {
 
 describe("addArtifactType", () => {
   it("writes types/<kebab-name>.json", async () => {
-    const result = await addArtifactType(root, { name: "Order Item", color: "Blue-2", icon: "ShoppingCart" });
+    const result = await addArtifactType(root, { name: "Order Item", color: "Blue-200", icon: "ShoppingCart" });
     expect(result.file).toBe("order-item.json");
     expect(JSON.parse(await readFile(join(root, "types", "order-item.json"), "utf8"))).toEqual({
       name: "Order Item",
-      color: "blue-2",
+      color: "blue-200",
       icon: "ShoppingCart",
     });
   });
 
   it("stores category when provided, omits it when absent or empty", async () => {
-    const r = await addArtifactType(root, { name: "UI Screen", color: "blue-1", icon: "Monitor", category: "UI" });
+    const r = await addArtifactType(root, { name: "UI Screen", color: "blue-100", icon: "Monitor", category: "UI" });
     expect(r.category).toBe("UI");
     expect(JSON.parse(await readFile(join(root, "types", "ui-screen.json"), "utf8")).category).toBe("UI");
     // empty / absent category -> omitted from file
-    const r2 = await addArtifactType(root, { name: "Event", color: "orange-2", icon: "Zap", category: "" });
+    const r2 = await addArtifactType(root, { name: "Event", color: "orange-200", icon: "Zap", category: "" });
     expect(r2.category).toBeUndefined();
     expect(JSON.parse(await readFile(join(root, "types", "event.json"), "utf8")).category).toBeUndefined();
   });
 
   it("rejects a name that maps to an existing file and keeps the original", async () => {
-    await addArtifactType(root, { name: "Order Item", color: "gray-1", icon: "Package" });
+    await addArtifactType(root, { name: "Order Item", color: "gray-100", icon: "Package" });
     await expect(
-      addArtifactType(root, { name: "order-item", color: "gray-2", icon: "Box" }),
+      addArtifactType(root, { name: "order-item", color: "gray-200", icon: "Box" }),
     ).rejects.toMatchObject({ code: "conflict" });
     expect((await readdir(join(root, "types")))).toEqual(["order-item.json"]);
-    expect(JSON.parse(await readFile(join(root, "types", "order-item.json"), "utf8")).color).toBe("gray-1");
+    expect(JSON.parse(await readFile(join(root, "types", "order-item.json"), "utf8")).color).toBe("gray-100");
   });
 
   it.each([
-    [{ name: "", color: "gray-1", icon: "Box" }, /name/],
+    [{ name: "", color: "gray-100", icon: "Box" }, /name/],
     [{ name: "A", color: "red", icon: "Box" }, /color/],
-    [{ name: "A", color: "blue-3", icon: "Box" }, /color/],
-    [{ name: "A", color: "gray-1", icon: "NotAnIcon" }, /icon/],
-    [{ name: "A", color: "gray-1" }, /icon/],
+    [{ name: "A", color: "blue-30", icon: "Box" }, /color/],
+    [{ name: "A", color: "gray-100", icon: "NotAnIcon" }, /icon/],
+    [{ name: "A", color: "gray-100" }, /icon/],
   ])("rejects invalid input %j", async (input, message) => {
     const err = await addArtifactType(root, input).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CommandError);

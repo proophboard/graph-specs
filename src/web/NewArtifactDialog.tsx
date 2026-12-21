@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type MutableRefObject } from "react";
 import { Plus, X } from "lucide-react";
 import { api, errorMessage } from "./api";
 import { useData } from "./data";
@@ -13,9 +13,11 @@ interface Props {
   initialType?: string;
   /** Called instead of navigating to the new artifact (e.g. to link it from the editor). */
   onCreated?: (artifact: { name: string; slug: string }) => void;
+  /** Ref used to suppress the "redirect to first artifact" fallback while the new slug arrives in the index. */
+  incomingSlug?: MutableRefObject<string | null>;
 }
 
-export function NewArtifactDialog({ onClose, initialName = "", initialType, onCreated }: Props) {
+export function NewArtifactDialog({ onClose, initialName = "", initialType, onCreated, incomingSlug }: Props) {
   const { refresh, types } = useData();
   const toast = useToast();
   const [name, setName] = useState(initialName);
@@ -32,7 +34,10 @@ export function NewArtifactDialog({ onClose, initialName = "", initialType, onCr
       await refresh();
       toast.success(`Created ${created.name}`);
       if (onCreated) onCreated(created);
-      else navigate({ view: "artifacts", id: created.slug });
+      else {
+        if (incomingSlug) incomingSlug.current = created.slug;
+        navigate({ view: "artifacts", id: created.slug });
+      }
       onClose();
     } catch (err) {
       setError(errorMessage(err));

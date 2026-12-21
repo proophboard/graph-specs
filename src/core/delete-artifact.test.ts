@@ -13,7 +13,7 @@ const add = (name: string, content = "") => addArtifact(root, { name, type: "Ent
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
-  await addArtifactType(root, { name: "Entity", color: "blue-2", icon: "Box" });
+  await addArtifactType(root, { name: "Entity", color: "blue-200", icon: "Box" });
 });
 afterEach(async () => {
   await rm(root, { recursive: true });

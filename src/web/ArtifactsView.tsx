@@ -114,7 +114,7 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
       {focus && focusMatchesFilter && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} incomingSlug={incomingSlug} onFocusGraph={() => {
         document.querySelector<HTMLElement>(".graph")?.focus();
       }} onDeleteRequest={() => { setDialogSlug(focus.slug); setDialog("delete"); }} onEditRequest={() => { setDialogSlug(focus.slug); setDialog("edit"); }} />}
-      {creating && <NewArtifactDialog onClose={() => setCreating(false)} />}
+      {creating && <NewArtifactDialog onClose={() => setCreating(false)} incomingSlug={incomingSlug} />}
       {dialog === "edit" && dialogSlug && bySlug.get(dialogSlug) && <EditArtifactDialog slug={dialogSlug} name={bySlug.get(dialogSlug)!.name} type={bySlug.get(dialogSlug)!.type} incomingSlug={incomingSlug} onClose={() => setDialog(null)} />}
       {dialog === "delete" && dialogSlug && bySlug.get(dialogSlug) && <DeleteArtifactDialog slug={dialogSlug} name={bySlug.get(dialogSlug)!.name} onClose={() => setDialog(null)} />}
     </>

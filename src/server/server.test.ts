@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 describe("POST /api/commands/add-artifact-type", () => {
-  const valid = { name: "Order", color: "red-2", icon: "Package" };
+  const valid = { name: "Order", color: "red-200", icon: "Package" };
 
   it("creates the type, then reports a conflict", async () => {
     const created = await post(JSON.stringify(valid));
@@ -49,14 +49,14 @@ describe("POST /api/commands/update-artifact-type", () => {
     });
 
   it("updates color/icon, 404 for unknown, 400 for name change", async () => {
-    await post(JSON.stringify({ name: "Order", color: "red-2", icon: "Package" }));
-    expect((await update({ name: "Order", color: "green-2" })).status).toBe(200);
+    await post(JSON.stringify({ name: "Order", color: "red-200", icon: "Package" }));
+    expect((await update({ name: "Order", color: "green-200" })).status).toBe(200);
     expect(JSON.parse(await readFile(join(root, "types", "order.json"), "utf8"))).toEqual({
       name: "Order",
-      color: "green-2",
+      color: "green-200",
       icon: "Package",
     });
-    expect((await update({ name: "Nope", color: "green-2" })).status).toBe(404);
+    expect((await update({ name: "Nope", color: "green-200" })).status).toBe(404);
     expect((await update({ name: "Order", newName: "X" })).status).toBe(400);
   });
 });
@@ -70,7 +70,7 @@ describe("POST /api/commands/add-artifact", () => {
     });
 
   it("creates v1, rejects duplicates (409) and unknown types (400)", async () => {
-    await post(JSON.stringify({ name: "Entity", color: "red-2", icon: "Box" }));
+    await post(JSON.stringify({ name: "Entity", color: "red-200", icon: "Box" }));
     const created = await add({ name: "Order", type: "Entity", content: "Hello" });
     expect(created.status).toBe(201);
     expect(await created.json()).toMatchObject({ slug: "entity-order", version: 1, file: "entity-order.v1.md" });
@@ -90,7 +90,7 @@ describe("GET /api/artifacts", () => {
     });
 
   it("pages, returns relationships, and maps errors", async () => {
-    await post(JSON.stringify({ name: "Entity", color: "red-2", icon: "Box" }));
+    await post(JSON.stringify({ name: "Entity", color: "red-200", icon: "Box" }));
     await add({ name: "B", type: "Entity" });
     await add({ name: "A", type: "Entity", content: '[b](/artifacts/entity-b "-> knows")' });
 
@@ -121,7 +121,7 @@ describe("move commands over HTTP", () => {
     });
 
   it("renames, changes type, and maps errors", async () => {
-    for (const t of ["Entity", "Event"]) await post(JSON.stringify({ name: t, color: "red-2", icon: "Box" }));
+    for (const t of ["Entity", "Event"]) await post(JSON.stringify({ name: t, color: "red-200", icon: "Box" }));
     await cmd("add-artifact", { name: "B", type: "Entity" });
     await cmd("add-artifact", { name: "A", type: "Entity", content: "[b](/artifacts/entity-b)" });
 
@@ -157,7 +157,7 @@ describe("POST /api/commands/delete-artifact", () => {
     });
 
   it("dry-runs, refuses linked artifacts (409) and deletes free ones", async () => {
-    await post(JSON.stringify({ name: "Entity", color: "red-2", icon: "Box" }));
+    await post(JSON.stringify({ name: "Entity", color: "red-200", icon: "Box" }));
     await cmd("add-artifact", { name: "B", type: "Entity" });
     await cmd("add-artifact", { name: "A", type: "Entity", content: "[b](/artifacts/entity-b)" });
 
@@ -179,7 +179,7 @@ describe("POST /api/commands/delete-artifact-type", () => {
     });
 
   it("refuses used types (409) and deletes unused ones", async () => {
-    await post(JSON.stringify({ name: "Entity", color: "red-2", icon: "Box" }));
+    await post(JSON.stringify({ name: "Entity", color: "red-200", icon: "Box" }));
     await cmd("add-artifact", { name: "A", type: "Entity" });
     expect(await (await cmd("delete-artifact-type", { name: "Entity", dryRun: true })).json()).toMatchObject({
       deletable: false,
@@ -201,8 +201,8 @@ describe("POST /api/commands/rename-artifact-type", () => {
     });
 
   it("renames the type, moves its artifacts, and maps errors", async () => {
-    await post(JSON.stringify({ name: "Entity", color: "red-2", icon: "Box" }));
-    await post(JSON.stringify({ name: "Event", color: "green-2", icon: "Zap" }));
+    await post(JSON.stringify({ name: "Entity", color: "red-200", icon: "Box" }));
+    await post(JSON.stringify({ name: "Event", color: "green-200", icon: "Zap" }));
     await cmd("add-artifact", { name: "B", type: "Entity" });
     await cmd("add-artifact", { name: "A", type: "Event", content: "[b](/artifacts/entity-b)" });
 
@@ -223,9 +223,9 @@ describe("POST /api/commands/rename-artifact-type", () => {
 
 describe("GET /api/types", () => {
   it("lists types", async () => {
-    await post(JSON.stringify({ name: "Entity", color: "red-2", icon: "Box" }));
+    await post(JSON.stringify({ name: "Entity", color: "red-200", icon: "Box" }));
     const res = await fetch(`http://127.0.0.1:${running.port}/api/types`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ items: [{ name: "Entity", color: "red-2", icon: "Box", file: "entity.json" }] });
+    expect(await res.json()).toEqual({ items: [{ name: "Entity", color: "red-200", icon: "Box", file: "entity.json" }] });
   });
 });

@@ -10,7 +10,7 @@ export { toKebabCase };
 
 const ICONS = new Set(ICON_NAMES);
 
-/** A color is a palette token such as "blue-2" (see shared/palette.ts). Case-insensitive on input. */
+/** A color is a palette token such as "blue-200" (see shared/palette.ts). Case-insensitive on input. */
 export function validateColor(color: unknown): string {
   const value = typeof color === "string" ? color.trim().toLowerCase() : color;
   if (!isTypeColor(value)) {

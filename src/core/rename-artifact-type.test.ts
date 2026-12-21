@@ -16,8 +16,8 @@ const add = (name: string, type: string, content = "") => addArtifact(root, { na
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
-  await addArtifactType(root, { name: "Component", color: "blue-2", icon: "Box" });
-  await addArtifactType(root, { name: "Surface", color: "green-2", icon: "Layout" });
+  await addArtifactType(root, { name: "Component", color: "blue-200", icon: "Box" });
+  await addArtifactType(root, { name: "Surface", color: "green-200", icon: "Layout" });
 });
 afterEach(async () => {
   await rm(root, { recursive: true });
@@ -53,7 +53,7 @@ describe("renameArtifactType", () => {
     ]);
 
     expect(await ls("types")).toEqual(["surface.json", "ui-element.json"]);
-    expect(JSON.parse(await read("types/ui-element.json"))).toEqual({ name: "UI Element", color: "blue-2", icon: "Box" });
+    expect(JSON.parse(await read("types/ui-element.json"))).toEqual({ name: "UI Element", color: "blue-200", icon: "Box" });
     expect(await ls("artifacts")).toEqual(["surface-page.v1.md", "ui-element-header.v1.md", "ui-element-sidebar.v1.md"]);
     expect(await read("artifacts/ui-element-sidebar.v1.md")).toBe(
       '---\nname: "Sidebar"\ntype: "UI Element"\nversion: 1\n---\n\n[Header](/artifacts/ui-element-header "-> next to")\n',
@@ -118,7 +118,7 @@ describe("renameArtifactType", () => {
   });
 
   it("works for a type without artifacts", async () => {
-    await addArtifactType(root, { name: "Unused", color: "gray-2", icon: "Box" });
+    await addArtifactType(root, { name: "Unused", color: "gray-200", icon: "Box" });
     const result = await renameArtifactType(root, { name: "Unused", newName: "Spare" });
     expect(result).toMatchObject({ movedArtifacts: [], renamedFiles: [], updatedFiles: [] });
     expect(await ls("types")).toEqual(["component.json", "spare.json", "surface.json"]);

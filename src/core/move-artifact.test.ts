@@ -18,7 +18,7 @@ const add = (name: string, type: string, content = "") => addArtifact(root, { na
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
   for (const [name, icon] of [["Surface", "Layout"], ["Component", "Box"], ["Widget", "Puzzle"]] as const) {
-    await addArtifactType(root, { name, color: "blue-2", icon });
+    await addArtifactType(root, { name, color: "blue-200", icon });
   }
 });
 afterEach(async () => {
