@@ -1,10 +1,37 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ArtifactSummary, ArtifactType, ServerEvent, StorySummary, TagConfig } from "../shared/types";
+import type { ArtifactSummary, ArtifactType, Relationship, ServerEvent, StorySummary, TagConfig } from "../shared/types";
 import { toKebabCase } from "../shared/kebab";
 import { api, errorMessage } from "./api";
+import { useSignatureMemo, useStableList } from "./useSignatureMemo";
 
 export type TypeEntry = ArtifactType & { file: string };
 export type TagConfigEntry = TagConfig & { file: string };
+
+// ── Content signatures ────────────────────────────────────────────────────────
+// Reloads hand us fresh objects even when nothing changed. These signatures
+// describe the semantic content of each collection entry so the context value
+// can keep previous identities (arrays, maps, lookup closures, item objects)
+// across equal reloads — otherwise every `useData()` consumer re-renders and
+// every identity-keyed memo below it collapses after any file save.
+
+const typeSig = (t: TypeEntry) =>
+  `${t.name}\u0002${t.color}\u0002${t.icon}\u0002${t.category ?? ""}\u0002${t.file}`;
+
+const relSig = (r: Relationship) =>
+  `${r.direction}\u0003${r.slug}\u0003${r.exists}\u0003${r.label}`;
+
+const artifactSig = (a: ArtifactSummary) =>
+  `${a.slug}\u0002${a.name}\u0002${a.type}\u0002${a.version}\u0002${a.file}\u0002` +
+  `${a.relationships.map(relSig).join("\u0003")}\u0002${a.tags.join("\u0003")}`;
+
+const tagSig = (t: TagConfigEntry) =>
+  `${t.name}\u0002${t.color ?? ""}\u0002${t.icon ?? ""}\u0002${(t.effects ?? []).join(",")}\u0002${t.file}`;
+
+const storySig = (s: StorySummary) =>
+  `${s.id}\u0002${s.name}\u0002${s.category}`;
+
+const listSig = <T,>(items: readonly T[], sigOf: (item: T) => string) =>
+  items.map(sigOf).join("\u0001");
 
 interface Data {
   types: TypeEntry[];
@@ -18,7 +45,7 @@ interface Data {
   tagConfigFor: (name: string) => TagConfigEntry | undefined;
   loaded: boolean;
   error: string | null;
-  /** Increments after every successful reload, so detail views know to refetch. */
+  /** Increments when a reload changed the data signature, so detail views know to refetch. */
   version: number;
   /** Reloads types, artifacts, tag configs, and stories; resolves with the fresh artifact list. */
   refresh: () => Promise<ArtifactSummary[]>;
@@ -36,6 +63,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const latest = useRef(0);
+  const lastDataSig = useRef("");
 
   const refresh = useCallback(async (): Promise<ArtifactSummary[]> => {
     const ticket = ++latest.current;
@@ -48,7 +76,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setStories(s.items);
       setError(null);
       setLoaded(true);
-      setVersion((v) => v + 1);
+      // Only announce a new version when the semantic content actually changed:
+      // saving e.g. a story step description rewrites files and triggers a
+      // WebSocket reload, but the summaries are unchanged — bumping version
+      // there would refetch detail views and cascade a full graph rerender.
+      const dataSig = [listSig(t.items, typeSig), listSig(a, artifactSig), listSig(tc.items, tagSig), listSig(s.items, storySig)].join("\u0005");
+      if (dataSig !== lastDataSig.current) {
+        lastDataSig.current = dataSig;
+        setVersion((v) => v + 1);
+      }
       return a;
     } catch (err) {
       if (ticket !== latest.current) return [];
@@ -87,23 +123,47 @@ export function DataProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  const value = useMemo<Data>(() => {
-    const byKey = new Map(types.map((t) => [toKebabCase(t.name), t]));
-    const tagByKey = new Map(tagConfigs.map((tc) => [tc.name.toLowerCase(), tc]));
-    return {
-      types,
-      artifacts,
-      tagConfigs,
-      stories,
-      bySlug: new Map(artifacts.map((a) => [a.slug, a])),
-      typeFor: (name) => byKey.get(toKebabCase(name)),
-      tagConfigFor: (name) => tagByKey.get(name.toLowerCase()),
+  // Identity-stable collections: unchanged entries keep their previous object
+  // identity across reloads, so memoized consumers see equal props.
+  const stableTypes = useStableList(types, (t) => toKebabCase(t.name), typeSig);
+  const stableArtifacts = useStableList(artifacts, (a) => a.slug, artifactSig);
+  const stableTagConfigs = useStableList(tagConfigs, (t) => t.name.toLowerCase(), tagSig);
+  const stableStories = useStableList(stories, (s) => s.id, storySig);
+
+  // Derivatives keyed by full content signatures (not just keys), so a changed
+  // entry invalidates the map/closure that reads it.
+  const typesSig = useMemo(() => listSig(stableTypes, typeSig), [stableTypes]);
+  const artifactsSig = useMemo(() => listSig(stableArtifacts, artifactSig), [stableArtifacts]);
+  const tagsSig = useMemo(() => listSig(stableTagConfigs, tagSig), [stableTagConfigs]);
+
+  const bySlug = useSignatureMemo(artifactsSig, () => new Map(stableArtifacts.map((a) => [a.slug, a])));
+
+  const typeFor = useSignatureMemo(typesSig, () => {
+    const byKey = new Map(stableTypes.map((t) => [toKebabCase(t.name), t]));
+    return (name: string) => byKey.get(toKebabCase(name));
+  });
+
+  const tagConfigFor = useSignatureMemo(tagsSig, () => {
+    const tagByKey = new Map(stableTagConfigs.map((t) => [t.name.toLowerCase(), t]));
+    return (name: string) => tagByKey.get(name.toLowerCase());
+  });
+
+  const value = useMemo<Data>(
+    () => ({
+      types: stableTypes,
+      artifacts: stableArtifacts,
+      tagConfigs: stableTagConfigs,
+      stories: stableStories,
+      bySlug,
+      typeFor,
+      tagConfigFor,
       loaded,
       error,
       version,
       refresh,
-    };
-  }, [types, artifacts, tagConfigs, stories, loaded, error, version, refresh]);
+    }),
+    [stableTypes, stableArtifacts, stableTagConfigs, stableStories, bySlug, typeFor, tagConfigFor, loaded, error, version, refresh],
+  );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

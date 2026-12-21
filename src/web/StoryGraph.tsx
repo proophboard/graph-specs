@@ -13,9 +13,17 @@
  * When all three positions are occupied, clicking the prev/next nodes shifts focus.
  *
  * Edges use the same gradient stroke + arrowhead + label style as the artifact graph.
+ *
+ * Rerender discipline: the story detail and the data context hand us fresh object
+ * identities on every save/reload even when their content is unchanged. Saving a
+ * step description must not re-render the whole graph, so this module stabilizes
+ * every derived identity (steps list, step objects, candidate rows) with content
+ * signatures (see useSignatureMemo), keeps all event callbacks stable across
+ * renders, and wraps each row component in memo() so the graph DOM stays put
+ * while only the edited description cell updates.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Play, Plus, Trash2, X } from "lucide-react";
 import type { ArtifactSummary, StoryDetail, StoryStep } from "../shared/types";
 import { api, errorMessage } from "./api";
@@ -24,6 +32,7 @@ import { TypeBadge, TypeChip, colorVars, tokenOf } from "./icons";
 import { MarkdownDescription } from "./MarkdownDescription";
 import { ConfirmDialog } from "./ui";
 import { useToast } from "./toast";
+import { useSignatureMemo, useStableList } from "./useSignatureMemo";
 
 // ── Artifact picker (starting artifact / candidate next step) ─────────────────
 
@@ -139,7 +148,7 @@ interface StepHeaderProps {
   onRemove?: () => void;
 }
 
-function StepHeader({ step, onRemove }: StepHeaderProps) {
+const StepHeader = memo(function StepHeader({ step, onRemove }: StepHeaderProps) {
   return (
     <div className="story-step-badge">
       <span className="story-step-index">Step {step.index}</span>
@@ -155,7 +164,7 @@ function StepHeader({ step, onRemove }: StepHeaderProps) {
       )}
     </div>
   );
-}
+});
 
 // ── Step description (description row) ──────────────────────────────────────
 
@@ -164,10 +173,11 @@ interface StepDescProps {
   storyId: string;
   /** Only the focused step's description is editable. */
   editable: boolean;
-  onSaved: (content: string) => void;
+  /** Called after a successful save; only wired for the focused (editable) step. */
+  onSaved?: (content: string) => void;
 }
 
-function StepDesc({ step, storyId, editable, onSaved }: StepDescProps) {
+const StepDesc = memo(function StepDesc({ step, storyId, editable, onSaved }: StepDescProps) {
   const { tagConfigFor, bySlug } = useData();
   const toast = useToast();
 
@@ -175,7 +185,7 @@ function StepDesc({ step, storyId, editable, onSaved }: StepDescProps) {
     async (content: string) => {
       try {
         await api.updateStep({ storyId, step: step.index, content });
-        onSaved(content);
+        onSaved?.(content);
       } catch (err) {
         toast.error(errorMessage(err));
         throw err; // MarkdownDescription marks the draft as "Not saved" and keeps it open.
@@ -183,6 +193,8 @@ function StepDesc({ step, storyId, editable, onSaved }: StepDescProps) {
     },
     [storyId, step.index, onSaved, toast],
   );
+
+  const isKnownArtifact = useCallback((slug: string) => bySlug.has(slug), [bySlug]);
 
   if (!step.content && !editable) return null;
 
@@ -193,11 +205,11 @@ function StepDesc({ step, storyId, editable, onSaved }: StepDescProps) {
         className="step-desc-md"
         onSave={editable ? handleSave : undefined}
         tagConfigFor={tagConfigFor}
-        isKnownArtifact={(slug) => bySlug.has(slug)}
+        isKnownArtifact={isKnownArtifact}
       />
     </div>
   );
-}
+});
 
 // ── Step node (node row) ─────────────────────────────────────────────────────
 
@@ -207,7 +219,7 @@ interface StepNodeProps {
   onFocus?: () => void;
 }
 
-function StepNode({ artifact, role, onFocus }: StepNodeProps) {
+const StepNode = memo(function StepNode({ artifact, role, onFocus }: StepNodeProps) {
   const { typeFor } = useData();
   const type = typeFor(artifact.type);
   const color = type?.color ?? "gray-400";
@@ -234,17 +246,17 @@ function StepNode({ artifact, role, onFocus }: StepNodeProps) {
       </span>
     </button>
   );
-}
+});
 
 // ── Candidate node (outgoing neighbor of focused artifact) ────────────────────
 
 interface CandidateNodeProps {
   artifact: ArtifactSummary;
   label: string;
-  onPick: () => void;
+  onPick: (slug: string) => void;
 }
 
-function CandidateNode({ artifact, label, onPick }: CandidateNodeProps) {
+const CandidateNode = memo(function CandidateNode({ artifact, label, onPick }: CandidateNodeProps) {
   const { typeFor } = useData();
   const type = typeFor(artifact.type);
   const color = type?.color ?? "gray-400";
@@ -254,7 +266,7 @@ function CandidateNode({ artifact, label, onPick }: CandidateNodeProps) {
       className="node story-candidate-node"
       style={colorVars(color)}
       data-color={color}
-      onClick={onPick}
+      onClick={() => onPick(artifact.slug)}
       title={`Add "${artifact.name}" as next step`}
     >
       <TypeBadge color={color} icon={type?.icon ?? "File"} size={32} />
@@ -268,7 +280,7 @@ function CandidateNode({ artifact, label, onPick }: CandidateNodeProps) {
       <Plus size={14} className="story-candidate-plus" aria-hidden />
     </button>
   );
-}
+});
 
 // ── Edge SVG layer (same gradient + label style as the artifact graph) ─────────
 
@@ -286,7 +298,7 @@ interface EdgeShape {
 }
 
 interface EdgeLayerProps {
-  graphRef: React.RefObject<HTMLDivElement | null>;
+  graphEl: HTMLDivElement | null;
   showStart: boolean;
   prevSlug: string | null;
   focusSlug: string;
@@ -295,11 +307,20 @@ interface EdgeLayerProps {
   nextLabel: string;
 }
 
-function EdgeLayer({ graphRef, showStart, prevSlug, focusSlug, nextSlug, prevLabel, nextLabel }: EdgeLayerProps) {
+const EdgeLayer = memo(function EdgeLayer({
+  graphEl,
+  showStart,
+  prevSlug,
+  focusSlug,
+  nextSlug,
+  prevLabel,
+  nextLabel,
+}: EdgeLayerProps) {
   const [edges, setEdges] = useState<EdgeShape[]>([]);
 
   useLayoutEffect(() => {
-    const el = graphRef.current;
+
+    const el = graphEl;
     if (!el) return;
 
     const measure = () => {
@@ -389,7 +410,7 @@ function EdgeLayer({ graphRef, showStart, prevSlug, focusSlug, nextSlug, prevLab
       observer.disconnect();
       mutationObserver.disconnect();
     };
-  }, [graphRef, showStart, prevSlug, focusSlug, nextSlug, prevLabel, nextLabel]);
+  }, [graphEl, showStart, prevSlug, focusSlug, nextSlug, prevLabel, nextLabel]);
 
   return (
     <>
@@ -432,7 +453,7 @@ function EdgeLayer({ graphRef, showStart, prevSlug, focusSlug, nextSlug, prevLab
       )}
     </>
   );
-}
+});
 
 // ── Start node ────────────────────────────────────────────────────────────────
 
@@ -441,7 +462,7 @@ interface StartNodeProps {
   onSelect: () => void;
 }
 
-function StartNode({ selected, onSelect }: StartNodeProps) {
+const StartNode = memo(function StartNode({ selected, onSelect }: StartNodeProps) {
   return (
     <div className={`story-start-node${selected ? " selected" : ""}`}>
       <button
@@ -457,7 +478,7 @@ function StartNode({ selected, onSelect }: StartNodeProps) {
       <span className="story-start-label">Start</span>
     </div>
   );
-}
+});
 
 // ── Main StoryGraph component ─────────────────────────────────────────────────
 
@@ -485,116 +506,164 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
 
   const focusStep = selection.type === "step" ? selection.index : null;
 
+  // Every parent render hands us a fresh `story` object (StoryView keeps its
+  // detail in state and replaces it after any mutation). Derive the pieces we
+  // feed into child props from content signatures so the identities survive
+  // unchanged story objects — otherwise memoized rows would re-render anyway.
+  const storyRef = useRef(story);
+  storyRef.current = story;
+
+  const stepSig = (s: StoryStep) => `${s.index}\u0002${s.artifactSlug}\u0002${s.content}`;
+  const steps = useStableList(story.steps, (s) => String(s.index), stepSig);
+
+  const storySig = useMemo(
+    () => `${story.id}\u0002${story.name}\u0002${story.category}\u0002${story.content}`,
+    [story.id, story.name, story.category, story.content],
+  );
+
+  // Identity-stable story detail: same object while id/name/category/content
+  // are unchanged, only the steps array replaced when step content changed.
+  const stableStory = useSignatureMemo(
+    `${storySig}\u0004${steps.map(stepSig).join("\u0001")}`,
+    () => ({ ...storyRef.current, steps }),
+  );
+
   // Derive the three displayed positions from the step list + focused index.
   const { prevStep, currentStep, nextStep } = useMemo(() => {
-    if (story.steps.length === 0) return { prevStep: null, currentStep: null, nextStep: null };
-    const idx = focusStep ?? story.steps[0]!.index;
-    const current = story.steps.find((s) => s.index === idx) ?? story.steps[0]!;
-    const currentPos = story.steps.indexOf(current);
-    const prev = currentPos > 0 ? story.steps[currentPos - 1]! : null;
-    const next = currentPos < story.steps.length - 1 ? story.steps[currentPos + 1]! : null;
+    if (steps.length === 0) return { prevStep: null, currentStep: null, nextStep: null };
+    const idx = focusStep ?? steps[0]!.index;
+    const current = steps.find((s) => s.index === idx) ?? steps[0]!;
+    const currentPos = steps.indexOf(current);
+    const prev = currentPos > 0 ? steps[currentPos - 1]! : null;
+    const next = currentPos < steps.length - 1 ? steps[currentPos + 1]! : null;
     return { prevStep: prev, currentStep: current, nextStep: next };
-  }, [story.steps, focusStep]);
+  }, [steps, focusStep]);
 
   // The focused artifact — needed to show candidates.
   const focusedArtifact = currentStep ? bySlug.get(currentStep.artifactSlug) ?? null : null;
 
   // Outgoing neighbors of the focused artifact (for candidate display when no next step).
-  const candidates = useMemo(() => {
-    if (!focusedArtifact || nextStep) return [];
+  const candidatesSig = useMemo(
+    () =>
+      focusedArtifact
+        ? focusedArtifact.relationships
+            .filter((r) => r.direction === "outgoing" && r.exists)
+            .map((r) => `${r.slug}\u0002${r.label}`)
+            .join("\u0001")
+        : "",
+    [focusedArtifact],
+  );
+
+  const candidates = useSignatureMemo(candidatesSig, () => {
+    if (!focusedArtifact || nextStep) return [] as { artifact: ArtifactSummary; label: string }[];
     return focusedArtifact.relationships
       .filter((r) => r.direction === "outgoing" && r.exists)
       .map((r) => ({ artifact: bySlug.get(r.slug), label: r.label }))
       .filter((c): c is { artifact: ArtifactSummary; label: string } => c.artifact !== undefined);
-  }, [focusedArtifact, nextStep, bySlug]);
+  });
 
   // Edge labels: the relationship label between two consecutive step artifacts, if any.
   // The link may live on either artifact (outgoing on the source, incoming on the target).
-  const relLabel = useCallback(
-    (fromSlug: string, toSlug: string): string => {
-      const a = bySlug.get(fromSlug);
-      const b = bySlug.get(toSlug);
-      const out = a?.relationships.find((r) => r.slug === toSlug && r.direction === "outgoing" && r.exists);
-      if (out?.label) return out.label;
-      const inc = b?.relationships.find((r) => r.slug === fromSlug && r.direction === "incoming" && r.exists);
-      return inc?.label ?? "";
-    },
-    [bySlug],
-  );
-
   const prevLabel = useMemo(
-    () => (prevStep && currentStep ? relLabel(prevStep.artifactSlug, currentStep.artifactSlug) : ""),
-    [prevStep, currentStep, relLabel],
+    () => (prevStep && currentStep ? edgeLabel(bySlug, prevStep.artifactSlug, currentStep.artifactSlug) : ""),
+    [bySlug, prevStep, currentStep],
   );
   const nextLabel = useMemo(
-    () => (currentStep && nextStep ? relLabel(currentStep.artifactSlug, nextStep.artifactSlug) : ""),
-    [currentStep, nextStep, relLabel],
+    () => (currentStep && nextStep ? edgeLabel(bySlug, currentStep.artifactSlug, nextStep.artifactSlug) : ""),
+    [bySlug, currentStep, nextStep],
   );
 
   // On first load: if no steps, show picker immediately.
   useEffect(() => {
-    if (story.steps.length === 0) setPickingStart(true);
+    if (steps.length === 0) setPickingStart(true);
   }, [story.id]); // only on story change, not on every step add
+
+  // ── Stable callbacks ──────────────────────────────────────────────────────
+  // `story`/`onStoryChange` identities change on every parent state update, so
+  // read them through refs; the emitted handlers below then stay referentially
+  // equal for the whole session and don't break the memoized rows.
+
+  const onStoryChangeRef = useRef(onStoryChange);
+  onStoryChangeRef.current = onStoryChange;
+  const onSelectStepRef = useRef(onSelectStep);
+  onSelectStepRef.current = onSelectStep;
+  const onSelectStartRef = useRef(onSelectStart);
+  onSelectStartRef.current = onSelectStart;
+
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
 
   const handleAddFirstStep = useCallback(async (slug: string) => {
     setPickingStart(false);
     setAddingBusy(true);
     try {
-      const step = await api.addStep({ storyId: story.id, artifactSlug: slug });
-      const updated: StoryDetail = { ...story, steps: [step] };
-      onStoryChange(updated);
-      onSelectStep(step.index);
+      const step = await api.addStep({ storyId: storyRef.current.id, artifactSlug: slug });
+      onStoryChangeRef.current({ ...storyRef.current, steps: [step] });
+      onSelectStepRef.current(step.index);
     } catch (err) {
       toast.error(errorMessage(err));
       setPickingStart(true);
     } finally {
       setAddingBusy(false);
     }
-  }, [story, onStoryChange, onSelectStep, toast]);
+  }, [toast]);
 
   const handleAddNextStep = useCallback(async (slug: string) => {
     setPickingNext(false);
     setAddingBusy(true);
     try {
-      const step = await api.addStep({ storyId: story.id, artifactSlug: slug });
-      const updated: StoryDetail = { ...story, steps: [...story.steps, step] };
-      onStoryChange(updated);
-      onSelectStep(step.index);
+      const step = await api.addStep({ storyId: storyRef.current.id, artifactSlug: slug });
+      onStoryChangeRef.current({ ...storyRef.current, steps: [...stepsRef.current, step] });
+      onSelectStepRef.current(step.index);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
       setAddingBusy(false);
     }
-  }, [story, onStoryChange, onSelectStep, toast]);
+  }, [toast]);
 
   const handleRemoveConfirm = useCallback(async () => {
     if (removeTarget === null) return;
     setRemoveBusy(true);
     try {
-      await api.removeStep({ storyId: story.id, step: removeTarget });
-      const remaining = story.steps.filter((s) => s.index < removeTarget);
-      const updated: StoryDetail = { ...story, steps: remaining };
-      onStoryChange(updated);
+      await api.removeStep({ storyId: storyRef.current.id, step: removeTarget });
+      const remaining = stepsRef.current.filter((s) => s.index < removeTarget);
+      onStoryChangeRef.current({ ...storyRef.current, steps: remaining });
       // Move selection to start if no steps remain, otherwise last remaining step.
       const last = remaining[remaining.length - 1];
-      if (last) onSelectStep(last.index); else onSelectStart();
+      if (last) onSelectStepRef.current(last.index); else onSelectStartRef.current();
       setRemoveTarget(null);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
       setRemoveBusy(false);
     }
-  }, [removeTarget, story, onStoryChange, onSelectStep, onSelectStart, toast]);
+  }, [removeTarget, toast]);
 
   const handleStepSaved = useCallback((stepIndex: number, content: string) => {
-    const updated: StoryDetail = {
-      ...story,
-      steps: story.steps.map((s) => s.index === stepIndex ? { ...s, content } : s),
-    };
-    onStoryChange(updated);
-  }, [story, onStoryChange]);
+    const updatedSteps = stepsRef.current.map((s) => (s.index === stepIndex ? { ...s, content } : s));
+    onStoryChangeRef.current({ ...storyRef.current, steps: updatedSteps });
+  }, []);
 
-  if (story.steps.length === 0) {
+  // Per-position remove/select callbacks, allocated once per rendered position
+  // (not per render) so the memoized header/node rows keep their props stable.
+  const removePrev = useMemo(() => (prevStep ? () => setRemoveTarget(prevStep.index) : null), [prevStep]);
+  const removeCurrent = useMemo(() => (currentStep ? () => setRemoveTarget(currentStep.index) : null), [currentStep]);
+  const removeNext = useMemo(() => (nextStep ? () => setRemoveTarget(nextStep.index) : null), [nextStep]);
+  const selectPrev = useMemo(() => (prevStep ? () => onSelectStepRef.current(prevStep.index) : undefined), [prevStep]);
+  const selectNext = useMemo(() => (nextStep ? () => onSelectStepRef.current(nextStep.index) : undefined), [nextStep]);
+  const savedPrev = useMemo(() => (prevStep ? (c: string) => handleStepSaved(prevStep.index, c) : undefined), [prevStep, handleStepSaved]);
+  const savedCurrent = useMemo(() => (currentStep ? (c: string) => handleStepSaved(currentStep.index, c) : undefined), [currentStep, handleStepSaved]);
+  const savedNext = useMemo(() => (nextStep ? (c: string) => handleStepSaved(nextStep.index, c) : undefined), [nextStep, handleStepSaved]);
+  const pickCandidate = useCallback((slug: string) => void handleAddNextStep(slug), [handleAddNextStep]);
+  const closeStartPicker = useCallback(() => setPickingStart(false), []);
+  const closeNextPicker = useCallback(() => setPickingNext(false), []);
+  const openNextPicker = useCallback(() => setPickingNext(true), []);
+  const openStartPicker = useCallback(() => setPickingStart(true), []);
+  const closeConfirm = useCallback(() => setRemoveTarget(null), []);
+  const confirmRemove = useCallback(() => void handleRemoveConfirm(), [handleRemoveConfirm]);
+
+  if (steps.length === 0) {
     return (
       <>
         <div className="story-graph story-graph-empty" ref={graphRef}>
@@ -604,7 +673,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
             ) : (
               <>
                 <p className="muted">This story has no steps yet.</p>
-                <button type="button" className="btn primary" onClick={() => setPickingStart(true)}>
+                <button type="button" className="btn primary" onClick={openStartPicker}>
                   <Plus size={18} aria-hidden /> Pick starting artifact
                 </button>
               </>
@@ -615,7 +684,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
           <ArtifactPicker
             title="Pick the starting artifact"
             onPick={(slug) => void handleAddFirstStep(slug)}
-            onClose={() => setPickingStart(false)}
+            onClose={closeStartPicker}
           />
         )}
       </>
@@ -624,6 +693,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
 
   const prevArtifact = prevStep ? bySlug.get(prevStep.artifactSlug) ?? null : null;
   const nextArtifact = nextStep ? bySlug.get(nextStep.artifactSlug) ?? null : null;
+  const removedCount = stableStory.steps.filter((s) => s.index >= (removeTarget ?? 0)).length;
 
   // The left column shows the Start node when focused on step 1 (no prev step).
   const showStart = !prevStep;
@@ -631,27 +701,17 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
   return (
     <>
       <div className="story-graph" ref={graphRef}>
-        <EdgeLayer
-          graphRef={graphRef}
-          showStart={showStart}
-          prevSlug={prevStep?.artifactSlug ?? null}
-          focusSlug={currentStep?.artifactSlug ?? ""}
-          nextSlug={nextStep?.artifactSlug ?? (candidates.length > 0 ? candidates[0]!.artifact.slug : null)}
-          prevLabel={prevLabel}
-          nextLabel={nextLabel}
-        />
-
         {/* Header row: step badges / candidates heading */}
         <div className="story-row story-head-row">
           <div className="story-cell in">
-            {prevStep && <StepHeader step={prevStep} onRemove={() => setRemoveTarget(prevStep.index)} />}
+            {prevStep && <StepHeader step={prevStep} onRemove={removePrev ?? undefined} />}
           </div>
           <div className="story-cell focus">
-            {currentStep && <StepHeader step={currentStep} onRemove={() => setRemoveTarget(currentStep.index)} />}
+            {currentStep && <StepHeader step={currentStep} onRemove={removeCurrent ?? undefined} />}
           </div>
           <div className="story-cell out">
             {nextStep ? (
-              <StepHeader step={nextStep} onRemove={() => setRemoveTarget(nextStep.index)} />
+              <StepHeader step={nextStep} onRemove={removeNext ?? undefined} />
             ) : candidates.length > 0 ? (
               <div className="story-candidates-header">
                 <span className="story-candidates-label">Choose next step</span>
@@ -659,7 +719,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
                   type="button"
                   className="btn ghost icon"
                   title="Pick from all artifacts"
-                  onClick={() => setPickingNext(true)}
+                  onClick={openNextPicker}
                 >
                   <Plus size={16} />
                 </button>
@@ -672,11 +732,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
         <div className="story-row story-node-row">
           <div className="story-cell in">
             {prevStep && prevArtifact ? (
-              <StepNode
-                artifact={prevArtifact}
-                role="prev"
-                onFocus={() => onSelectStep(prevStep.index)}
-              />
+              <StepNode artifact={prevArtifact} role="prev" onFocus={selectPrev} />
             ) : (
               <StartNode selected={selection.type === "start"} onSelect={onSelectStart} />
             )}
@@ -688,11 +744,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
           </div>
           <div className="story-cell out">
             {nextStep && nextArtifact ? (
-              <StepNode
-                artifact={nextArtifact}
-                role="next"
-                onFocus={() => onSelectStep(nextStep.index)}
-              />
+              <StepNode artifact={nextArtifact} role="next" onFocus={selectNext} />
             ) : candidates.length > 0 ? (
               <div className="story-candidates">
                 {candidates.map(({ artifact, label }) => (
@@ -700,7 +752,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
                     key={artifact.slug}
                     artifact={artifact}
                     label={label}
-                    onPick={() => void handleAddNextStep(artifact.slug)}
+                    onPick={pickCandidate}
                   />
                 ))}
               </div>
@@ -711,7 +763,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
                   type="button"
                   className="btn ghost"
                   disabled={addingBusy}
-                  onClick={() => setPickingNext(true)}
+                  onClick={openNextPicker}
                 >
                   <Plus size={16} aria-hidden /> Add step
                 </button>
@@ -724,35 +776,29 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
         <div className="story-row story-desc-row">
           <div className="story-cell in">
             {prevStep && prevArtifact ? (
-              <StepDesc
-                step={prevStep}
-                storyId={story.id}
-                editable={false}
-                onSaved={(c) => handleStepSaved(prevStep.index, c)}
-              />
+              <StepDesc step={prevStep} storyId={stableStory.id} editable={false} onSaved={savedPrev ?? undefined} />
             ) : null}
           </div>
           <div className="story-cell focus">
             {currentStep && focusedArtifact ? (
-              <StepDesc
-                step={currentStep}
-                storyId={story.id}
-                editable
-                onSaved={(c) => handleStepSaved(currentStep.index, c)}
-              />
+              <StepDesc step={currentStep} storyId={stableStory.id} editable onSaved={savedCurrent!} />
             ) : null}
           </div>
           <div className="story-cell out">
             {nextStep && nextArtifact ? (
-              <StepDesc
-                step={nextStep}
-                storyId={story.id}
-                editable={false}
-                onSaved={(c) => handleStepSaved(nextStep.index, c)}
-              />
+              <StepDesc step={nextStep} storyId={stableStory.id} editable={false} onSaved={savedNext ?? undefined} />
             ) : null}
           </div>
         </div>
+        <EdgeLayer
+          graphEl={graphRef.current}
+          showStart={showStart}
+          prevSlug={prevStep?.artifactSlug ?? null}
+          focusSlug={currentStep?.artifactSlug ?? ""}
+          nextSlug={nextStep?.artifactSlug ?? (candidates.length > 0 ? candidates[0]!.artifact.slug : null)}
+          prevLabel={prevLabel}
+          nextLabel={nextLabel}
+        />
       </div>
 
       {pickingNext && focusedArtifact && (
@@ -760,7 +806,7 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
           title="Pick the next artifact"
           candidatesOf={candidates.length > 0 ? focusedArtifact : undefined}
           onPick={(slug) => void handleAddNextStep(slug)}
-          onClose={() => setPickingNext(false)}
+          onClose={closeNextPicker}
         />
       )}
 
@@ -770,17 +816,26 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
           confirmLabel="Remove"
           danger
           busy={removeBusy}
-          onConfirm={() => void handleRemoveConfirm()}
-          onClose={() => setRemoveTarget(null)}
+          onConfirm={confirmRemove}
+          onClose={closeConfirm}
         >
           <p>
-            This will remove step {removeTarget} and all following steps (
-            {story.steps.filter((s) => s.index >= removeTarget).length} step
-            {story.steps.filter((s) => s.index >= removeTarget).length === 1 ? "" : "s"} total).
-            This cannot be undone.
+            This will remove step {removeTarget} and all following steps ({removedCount} step
+            {removedCount === 1 ? "" : "s"} total). This cannot be undone.
           </p>
         </ConfirmDialog>
       )}
     </>
   );
+}
+
+// Relationship label between two consecutive step artifacts: the outgoing link on
+// the source artifact wins, else the incoming link on the target.
+function edgeLabel(bySlug: ReadonlyMap<string, ArtifactSummary>, fromSlug: string, toSlug: string): string {
+  const a = bySlug.get(fromSlug);
+  const b = bySlug.get(toSlug);
+  const out = a?.relationships.find((r) => r.slug === toSlug && r.direction === "outgoing" && r.exists);
+  if (out?.label) return out.label;
+  const inc = b?.relationships.find((r) => r.slug === fromSlug && r.direction === "incoming" && r.exists);
+  return inc?.label ?? "";
 }

@@ -137,6 +137,12 @@ export function StoryView({ storyId }: Props) {
     navigate({ view: "stories", id: null });
   }, []);
 
+  // Selection callbacks must stay referentially stable: StoryGraph keeps its
+  // row components memoized, and freshly-allocated arrows here would defeat
+  // that memoization on every StoryView state update (e.g. after a step save).
+  const handleSelectStart = useCallback(() => setSelection({ type: "start" }), []);
+  const handleSelectStep = useCallback((index: number) => setSelection({ type: "step", index }), []);
+
   if (loading) {
     return (
       <div className="canvas story-canvas story-loading">
@@ -164,8 +170,8 @@ export function StoryView({ storyId }: Props) {
       <StoryGraph
         story={story}
         selection={selection}
-        onSelectStart={() => setSelection({ type: "start" })}
-        onSelectStep={(index) => setSelection({ type: "step", index })}
+        onSelectStart={handleSelectStart}
+        onSelectStep={handleSelectStep}
         onStoryChange={handleStoryChange}
       />
       {selection.type === "start" && (

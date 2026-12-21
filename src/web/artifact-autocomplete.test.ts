@@ -10,6 +10,7 @@ const artifact = (name: string, type: string, slug: string): ArtifactSummary => 
   slug,
   file: `artifacts/${slug}.v1.md`,
   relationships: [],
+  tags: [],
 });
 const types: ArtifactType[] = [
   { name: "Interaction", color: "blue-1", icon: "Hand" },

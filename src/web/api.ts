@@ -8,6 +8,9 @@ import type {
   DeleteArtifactTypeResult,
   MoveArtifactResult,
   RenameArtifactTypeResult,
+  StorySummary,
+  StoryDetail,
+  StoryStep,
   TagConfig,
   TagConfigList,
 } from "../shared/types";
@@ -85,6 +88,22 @@ export const api = {
     command<TagConfig & { file: string }>("update-tag", input),
   deleteTag: (input: { name: string; dryRun?: boolean }) =>
     command<{ name: string; file: string; deleted: boolean; dryRun: boolean }>("delete-tag", input),
+
+  listStories: () => request<{ items: StorySummary[] }>("/api/stories"),
+  getStory: (id: string) =>
+    request<StoryDetail>(`/api/stories/${encodeURIComponent(id.split("/")[0]!)}/${encodeURIComponent(id.split("/")[1]!)}`),
+  addStory: (input: { name: string; category: string; content?: string }) =>
+    command<StorySummary>("add-story", input),
+  changeStoryDescription: (input: { id: string; content: string }) =>
+    command<StorySummary>("change-story-description", input),
+  addStep: (input: { storyId: string; artifactSlug: string; content?: string }) =>
+    command<StoryStep>("add-step", input),
+  updateStep: (input: { storyId: string; step: number; content: string }) =>
+    command<StoryStep>("update-step", input),
+  removeStep: (input: { storyId: string; step: number }) =>
+    command<{ storyId: string; removedFrom: number; removedSteps: number[] }>("remove-step", input),
+  removeStory: (input: { id: string }) =>
+    command<{ id: string; deleted: boolean }>("remove-story", input),
 };
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));

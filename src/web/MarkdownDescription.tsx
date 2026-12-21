@@ -221,7 +221,7 @@ export interface MarkdownDescriptionProps {
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
-export function MarkdownDescription({
+export function MarkdownDescriptionImpl({
   content,
   className,
   onSave,
@@ -616,3 +616,10 @@ export function MarkdownDescription({
     </>
   );
 }
+
+// memo(): rendering the markdown (ReactMarkdown + syntax highlighting) is the
+// single most expensive leaf in the story graph. Hosts (StoryGraph rows,
+// artifact cards) keep their props identity-stable, so memo() lets an unrelated
+// state update elsewhere — or a sibling description being edited — skip this
+// subtree entirely.
+export const MarkdownDescription = memo(MarkdownDescriptionImpl);

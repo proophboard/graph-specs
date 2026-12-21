@@ -101,7 +101,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
             if (e.key === "ArrowLeft") {
               const inIdx = list.findIndex((n) => n.col === "in");
               if (inIdx >= 0) {
-                setSelectedSlug(list[inIdx].slug);
+                setSelectedSlug(list[inIdx]!.slug);
                 return { col: "in", row: 0 };
               } else {
                 setSelectedSlug(focus.slug);
@@ -110,7 +110,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
             } else if (e.key === "ArrowRight") {
               const outIdx = list.findIndex((n) => n.col === "out");
               if (outIdx >= 0) {
-                setSelectedSlug(list[outIdx].slug);
+                setSelectedSlug(list[outIdx]!.slug);
                 return { col: "out", row: 0 };
               } else {
                 setSelectedSlug(focus.slug);
@@ -129,7 +129,7 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
             const nextCol = colOrder[e.key === "ArrowLeft" ? Math.max(0, colIdx - 1) : Math.min(2, colIdx + 1)]!;
             const firstInCol = list.findIndex((n) => n.col === nextCol);
             if (firstInCol >= 0) {
-              setSelectedSlug(list[firstInCol].slug);
+              setSelectedSlug(list[firstInCol]!.slug);
               return { col: nextCol, row: 0 };
             }
             return prev;
