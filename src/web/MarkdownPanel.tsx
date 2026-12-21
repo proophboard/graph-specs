@@ -542,16 +542,6 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
         return <input {...props} />;
       },
 
-      // Task-list items — remove bullet.
-      li: ({ children, node }: any) => {
-        const isTask = node?.properties?.["data-task-item"] === "true";
-        return isTask ? (
-          <li style={{ listStyleType: "none" }}>{children}</li>
-        ) : (
-          <li>{children}</li>
-        );
-      },
-
       // Fenced code blocks — syntax-highlighted + copy button.
       code: ({ className, children }: any) => {
         const match = /language-([\w-]+)/.exec(className || "");

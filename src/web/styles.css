@@ -1119,8 +1119,11 @@ dialog p { margin: 0; line-height: 1.5; }
 /* Images in read mode — clickable zoom */
 .md-img { max-width: 100%; border-radius: var(--radius); margin: 6px 0; }
 
+/* Task-list items: no bullet, no indent */
+.md-view ul.contains-task-list { list-style: none; padding-left: 0; }
+.md-view li.task-list-item { list-style: none; }
 /* Task list checkbox */
-.md-task-cb { width: 14px; height: 14px; margin-right: 6px; cursor: pointer; accent-color: hsl(var(--primary)); }
+.md-task-cb { width: 14px; height: 14px; margin-right: 6px; cursor: pointer; accent-color: hsl(var(--primary)); vertical-align: middle; }
 
 /* Link insert dialog */
 .md-dialog-backdrop {
