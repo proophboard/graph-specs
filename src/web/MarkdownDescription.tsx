@@ -16,11 +16,13 @@
  */
 
 import React, {
+  forwardRef,
   lazy,
   memo,
   Suspense,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -188,6 +190,15 @@ const TABLE_SNIPPET =
 
 // ── Props ──────────────────────────────────────────────────────────────────────
 
+/**
+ * Imperative access for hosts that trigger editing from outside the
+ * component (e.g. the story graph's Enter / Ctrl+D shortcuts).
+ */
+export interface MarkdownDescriptionHandle {
+  /** Enter edit mode (same as double-click). No-op while already editing. */
+  startEditing: () => void;
+}
+
 export interface MarkdownDescriptionProps {
   /** Raw markdown string to render. */
   content: string;
@@ -221,7 +232,7 @@ export interface MarkdownDescriptionProps {
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
-export function MarkdownDescriptionImpl({
+export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, MarkdownDescriptionProps>(function MarkdownDescriptionImpl({
   content,
   className,
   onSave,
@@ -230,7 +241,7 @@ export function MarkdownDescriptionImpl({
   tagConfigFor,
   isKnownArtifact,
   placeholder,
-}: MarkdownDescriptionProps) {
+}, ref) {
   const { effective } = useTheme();
   const dark = effective === "dark";
   const editable = !!onSave;
@@ -291,6 +302,17 @@ export function MarkdownDescriptionImpl({
     setEditing(false);
     setStatus("idle");
   }, []);
+
+  // Imperative hook for hosts (e.g. the story graph's Enter / Ctrl+D shortcuts).
+  useImperativeHandle(
+    ref,
+    () => ({
+      startEditing: () => {
+        if (editable) setEditing(true);
+      },
+    }),
+    [editable],
+  );
 
   // ── Toolbar helpers ────────────────────────────────────────────────────────
 
@@ -615,7 +637,7 @@ export function MarkdownDescriptionImpl({
       )}
     </>
   );
-}
+});
 
 // memo(): rendering the markdown (ReactMarkdown + syntax highlighting) is the
 // single most expensive leaf in the story graph. Hosts (StoryGraph rows,

@@ -29,7 +29,7 @@ import type { ArtifactSummary, StoryDetail, StoryStep } from "../shared/types";
 import { api, errorMessage } from "./api";
 import { useData } from "./data";
 import { TypeBadge, TypeChip, colorVars, tokenOf } from "./icons";
-import { MarkdownDescription } from "./MarkdownDescription";
+import { MarkdownDescription, type MarkdownDescriptionHandle } from "./MarkdownDescription";
 import { ConfirmDialog } from "./ui";
 import { useToast } from "./toast";
 import { useSignatureMemo, useStableList } from "./useSignatureMemo";
@@ -175,9 +175,11 @@ interface StepDescProps {
   editable: boolean;
   /** Called after a successful save; only wired for the focused (editable) step. */
   onSaved?: (content: string) => void;
+  /** Ref for the focused step's description, so graph shortcuts can start editing it. */
+  descRef?: React.Ref<MarkdownDescriptionHandle>;
 }
 
-const StepDesc = memo(function StepDesc({ step, storyId, editable, onSaved }: StepDescProps) {
+const StepDesc = memo(function StepDesc({ step, storyId, editable, onSaved, descRef }: StepDescProps) {
   const { tagConfigFor, bySlug } = useData();
   const toast = useToast();
 
@@ -201,6 +203,7 @@ const StepDesc = memo(function StepDesc({ step, storyId, editable, onSaved }: St
   return (
     <div className="step-desc-view">
       <MarkdownDescription
+        ref={editable ? descRef : undefined}
         content={step.content}
         className="step-desc-md"
         onSave={editable ? handleSave : undefined}
@@ -217,14 +220,18 @@ interface StepNodeProps {
   artifact: ArtifactSummary;
   role: "prev" | "focus" | "next";
   onFocus?: () => void;
+  /** Keyboard cursor highlight (data-graph-cursor), driven by the graph shortcuts. */
+  cursor?: boolean;
 }
 
-const StepNode = memo(function StepNode({ artifact, role, onFocus }: StepNodeProps) {
+const StepNode = memo(function StepNode({ artifact, role, onFocus, cursor }: StepNodeProps) {
   const { typeFor } = useData();
   const type = typeFor(artifact.type);
   const color = type?.color ?? "gray-400";
   const size = role === "focus" ? 44 : 32;
-  const isClickable = role !== "focus" && !!onFocus;
+  // The focus node is clickable when the graph focus was derived (start selected)
+  // rather than chosen by the user — clicking it then selects that step.
+  const isClickable = !!onFocus;
 
   return (
     <button
@@ -233,9 +240,10 @@ const StepNode = memo(function StepNode({ artifact, role, onFocus }: StepNodePro
       style={colorVars(color)}
       data-node={role}
       data-color={color}
+      data-graph-cursor={cursor ? "true" : undefined}
       onClick={isClickable ? onFocus : undefined}
       disabled={!isClickable}
-      aria-current={role === "focus" ? "true" : undefined}
+      aria-current={role === "focus" && !isClickable ? "true" : undefined}
     >
       <TypeBadge color={color} icon={type?.icon ?? "File"} size={size} />
       <span className="text">
@@ -254,9 +262,11 @@ interface CandidateNodeProps {
   artifact: ArtifactSummary;
   label: string;
   onPick: (slug: string) => void;
+  /** Keyboard cursor highlight (data-graph-cursor), driven by the graph shortcuts. */
+  cursor?: boolean;
 }
 
-const CandidateNode = memo(function CandidateNode({ artifact, label, onPick }: CandidateNodeProps) {
+const CandidateNode = memo(function CandidateNode({ artifact, label, onPick, cursor }: CandidateNodeProps) {
   const { typeFor } = useData();
   const type = typeFor(artifact.type);
   const color = type?.color ?? "gray-400";
@@ -266,6 +276,7 @@ const CandidateNode = memo(function CandidateNode({ artifact, label, onPick }: C
       className="node story-candidate-node"
       style={colorVars(color)}
       data-color={color}
+      data-graph-cursor={cursor ? "true" : undefined}
       onClick={() => onPick(artifact.slug)}
       title={`Add "${artifact.name}" as next step`}
     >
@@ -459,15 +470,18 @@ const EdgeLayer = memo(function EdgeLayer({
 interface StartNodeProps {
   selected: boolean;
   onSelect: () => void;
+  /** Keyboard cursor highlight (data-graph-cursor), driven by the graph shortcuts. */
+  cursor?: boolean;
 }
 
-const StartNode = memo(function StartNode({ selected, onSelect }: StartNodeProps) {
+const StartNode = memo(function StartNode({ selected, onSelect, cursor }: StartNodeProps) {
   return (
     <div className={`story-start-node${selected ? " selected" : ""}`}>
       <button
         type="button"
         className={`story-start-btn${selected ? " selected" : ""}`}
         data-node="start"
+        data-graph-cursor={cursor ? "true" : undefined}
         onClick={onSelect}
         aria-pressed={selected}
         title="Story start"
@@ -491,9 +505,34 @@ export interface StoryGraphProps {
   onSelectStart: () => void;
   onSelectStep: (index: number) => void;
   onStoryChange: (updated: StoryDetail) => void;
+  /**
+   * Called on Ctrl+D when the start node is selected: the story graph's own
+   * graph-level description lives in the story description sidebar.
+   */
+  onEditStoryDescription?: () => void;
+  /**
+   * Called on Ctrl+D when a step is selected: starts editing the step
+   * artifact's markdown in the artifact sidebar.
+   */
+  onEditStepArtifact?: () => void;
+  /** Called on Ctrl+D when a candidate node is cursor-selected. */
+  onAddCandidateStep?: (slug: string) => void;
 }
 
-export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onStoryChange }: StoryGraphProps) {
+/**
+ * Keyboard cursor over the story graph's node row. Columns mirror the layout:
+ * "start"/"prev" on the left, the focused step in the middle, and either the
+ * next step or the candidate list on the right. Candidates are addressed by
+ * their artifact slug; step columns by their step index.
+ */
+type StoryCursor =
+  | { col: "start" }
+  | { col: "prev"; index: number }
+  | { col: "focus" }
+  | { col: "next"; index: number }
+  | { col: "candidate"; slug: string };
+
+export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onStoryChange, onEditStoryDescription, onEditStepArtifact, onAddCandidateStep }: StoryGraphProps) {
   const { bySlug } = useData();
   const toast = useToast();
   const graphRef = useRef<HTMLDivElement>(null);
@@ -579,6 +618,9 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
     if (steps.length > 0) setIsLoaded(true);
   }, [story.id]); // only on story change, not on every step add
 
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
+
   // ── Stable callbacks ──────────────────────────────────────────────────────
   // `story`/`onStoryChange` identities change on every parent state update, so
   // read them through refs; the emitted handlers below then stay referentially
@@ -590,9 +632,19 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
   onSelectStepRef.current = onSelectStep;
   const onSelectStartRef = useRef(onSelectStart);
   onSelectStartRef.current = onSelectStart;
+  const onEditStoryDescriptionRef = useRef(onEditStoryDescription);
+  onEditStoryDescriptionRef.current = onEditStoryDescription;
+  const onEditStepArtifactRef = useRef(onEditStepArtifact);
+  onEditStepArtifactRef.current = onEditStepArtifact;
+  const onAddCandidateStepRef = useRef(onAddCandidateStep);
+  onAddCandidateStepRef.current = onAddCandidateStep;
+  const candidatesRef = useRef(candidates);
+  candidatesRef.current = candidates;
+  const selectionTypeRef = useRef(selection.type);
+  selectionTypeRef.current = selection.type;
 
-  const stepsRef = useRef(steps);
-  stepsRef.current = steps;
+  // Ref into the focused step's inline description editor (Enter / Ctrl+D target).
+  const focusDescRef = useRef<MarkdownDescriptionHandle>(null);
 
   const handleAddFirstStep = useCallback(async (slug: string) => {
     setPickingStart(false);
@@ -652,6 +704,12 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
   const removeCurrent = useMemo(() => (currentStep ? () => setRemoveTarget(currentStep.index) : null), [currentStep]);
   const removeNext = useMemo(() => (nextStep ? () => setRemoveTarget(nextStep.index) : null), [nextStep]);
   const selectPrev = useMemo(() => (prevStep ? () => onSelectStepRef.current(prevStep.index) : undefined), [prevStep]);
+  // While the start node is selected, focusStep is null and the graph centers
+  // step 1. Clicking that node must select the step it shows.
+  const selectCurrent = useMemo(
+    () => (focusStep === null && currentStep ? () => onSelectStepRef.current(currentStep.index) : undefined),
+    [focusStep, currentStep],
+  );
   const selectNext = useMemo(() => (nextStep ? () => onSelectStepRef.current(nextStep.index) : undefined), [nextStep]);
   const savedPrev = useMemo(() => (prevStep ? (c: string) => handleStepSaved(prevStep.index, c) : undefined), [prevStep, handleStepSaved]);
   const savedCurrent = useMemo(() => (currentStep ? (c: string) => handleStepSaved(currentStep.index, c) : undefined), [currentStep, handleStepSaved]);
@@ -740,7 +798,11 @@ export function StoryGraph({ story, selection, onSelectStart, onSelectStep, onSt
           </div>
           <div className="story-cell focus">
             {currentStep && focusedArtifact ? (
-              <StepNode artifact={focusedArtifact} role="focus" />
+              <StepNode
+                artifact={focusedArtifact}
+                role="focus"
+                onFocus={selection.type === "start" ? selectCurrent : undefined}
+              />
             ) : null}
           </div>
           <div className="story-cell out">

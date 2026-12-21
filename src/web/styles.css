@@ -1353,11 +1353,11 @@ dialog p { margin: 0; line-height: 1.5; }
 }
 .story-step-clickable:hover { opacity: 1; box-shadow: var(--shadow-lift); }
 
-/* Focus node is not a button (disabled), but still looks prominent */
+/* The focus node may also carry .story-step-clickable (when the start node is
+   selected); it stays fully interactive so the user can re-select the step. */
 .story-node-row .node[disabled] { cursor: default; }
-.story-node-row .node.focus { pointer-events: none; }
 
-/* ── Step description area ────────────────────────────────────────────────── */
+/* Step description area */
 .step-desc-view {
   position: relative;
   margin-top: 8px;
