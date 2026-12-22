@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader } from "lucide-react";
+import { AlertTriangle, Loader } from "lucide-react";
 import type { ArtifactDetail } from "./api";
 import type { StoryDetail } from "../shared/types";
 import { api, errorMessage } from "./api";
@@ -29,10 +29,15 @@ interface StepArtifactSidebarProps {
 }
 
 function StepArtifactSidebar({ artifactSlug, panelRef, onFocusGraph }: StepArtifactSidebarProps) {
-  const { version, bySlug, typeFor, tagConfigFor, refresh } = useData();
+  const { version, loaded, bySlug, typeFor, tagConfigFor, refresh } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { width, resizing, onMouseDown } = useSidebarResize();
+
+  const summary = bySlug.get(artifactSlug);
+  const missing = loaded && !summary;
+  const type = summary ? typeFor(summary.type) : undefined;
+  const isKnown = useCallback((s: string) => bySlug.has(s), [bySlug]);
 
   // Esc inside the sidebar (but not inside a dialog or Monaco) returns focus to the graph.
   useEffect(() => {
@@ -53,17 +58,18 @@ function StepArtifactSidebar({ artifactSlug, panelRef, onFocusGraph }: StepArtif
   // Reload whenever the data changed (our own saves, other processes), keeping
   // the existing detail mounted so an open edit isn't reset by an autosave refresh.
   useEffect(() => {
+    if (missing) {
+      setDetail(null);
+      setLoadError(null);
+      return;
+    }
     let alive = true;
     api.getArtifact(artifactSlug).then(
       (d) => { if (alive) { setDetail(d); setLoadError(null); } },
       (e) => { if (alive) setLoadError(errorMessage(e)); },
     );
     return () => { alive = false; };
-  }, [artifactSlug, version]);
-
-  const summary = bySlug.get(artifactSlug);
-  const type = summary ? typeFor(summary.type) : undefined;
-  const isKnown = useCallback((s: string) => bySlug.has(s), [bySlug]);
+  }, [artifactSlug, version, missing]);
 
   return (
     <aside className="sidebar" aria-label={`Artifact ${summary?.name ?? artifactSlug}`} style={{ width }}>
@@ -73,28 +79,49 @@ function StepArtifactSidebar({ artifactSlug, panelRef, onFocusGraph }: StepArtif
         aria-hidden
       />
       <div className="sidebar-header">
-        <TypeBadge color={type?.color ?? ""} icon={type?.icon ?? "File"} size={40} />
+        {missing ? (
+          <span className="story-missing-badge lg" aria-hidden>
+            <AlertTriangle size={20} />
+          </span>
+        ) : (
+          <TypeBadge color={type?.color ?? ""} icon={type?.icon ?? "File"} size={40} />
+        )}
         <div className="title">
-          <h2>{summary?.name ?? artifactSlug}</h2>
+          <h2 className={missing ? "mono" : undefined}>{summary?.name ?? artifactSlug}</h2>
           <div className="sub">
-            {summary && <TypeChip color={type?.color ?? ""} name={summary.type} />}{" "}
-            v{summary?.version} · <span className="mono">{artifactSlug}</span>
+            {missing ? (
+              <span className="story-missing-chip">Missing artifact</span>
+            ) : (
+              <>
+                {summary && <TypeChip color={type?.color ?? ""} name={summary.type} />}{" "}
+                v{summary?.version} · <span className="mono">{artifactSlug}</span>
+              </>
+            )}
           </div>
         </div>
       </div>
       <div className="sidebar-body">
-        {loadError && <p className="error-text">{loadError}</p>}
-        {detail && (
-          <MarkdownPanel
-            ref={panelRef}
-            key={artifactSlug}
-            slug={artifactSlug}
-            content={detail.content}
-            tagConfigFor={tagConfigFor}
-            isKnown={isKnown}
-            onOpenArtifact={(s) => { window.location.hash = `#/artifacts/${encodeURIComponent(s)}`; }}
-            onSaved={() => void refresh()}
-          />
+        {missing ? (
+          <div className="notice">
+            No artifact with slug <span className="mono">{artifactSlug}</span> exists anymore. It may have been deleted
+            or moved. You can remove this step from the story graph.
+          </div>
+        ) : (
+          <>
+            {loadError && <p className="error-text">{loadError}</p>}
+            {detail && (
+              <MarkdownPanel
+                ref={panelRef}
+                key={artifactSlug}
+                slug={artifactSlug}
+                content={detail.content}
+                tagConfigFor={tagConfigFor}
+                isKnown={isKnown}
+                onOpenArtifact={(s) => { window.location.hash = `#/artifacts/${encodeURIComponent(s)}`; }}
+                onSaved={() => void refresh()}
+              />
+            )}
+          </>
         )}
       </div>
     </aside>

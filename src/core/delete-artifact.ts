@@ -3,9 +3,10 @@ import { join } from "node:path";
 import type { DeleteArtifactResult } from "../shared/types.js";
 import { ARTIFACT_FILE_NAME, ArtifactIndex } from "./artifact-index.js";
 import { CommandError } from "./errors.js";
+import { isStoryStepPath } from "./file-plan.js";
 import { parseBoolean } from "./list-artifacts.js";
 import { exclusive } from "./lock.js";
-import { extractArtifactLinks } from "./markdown.js";
+import { extractArtifactLinks, splitFrontmatter } from "./markdown.js";
 import { listSpecs } from "./specs.js";
 
 export interface DeleteArtifactInput {
@@ -62,7 +63,9 @@ export function deleteArtifact(specsRoot: string, input: DeleteArtifactInput): P
       await Promise.all(
         others.slice(i, i + BATCH).map(async (path) => {
           const text = await readFile(join(specsRoot, path), "utf8");
-          if (extractArtifactLinks(text).some((l) => l.slug === slug)) loose.push(path);
+          const hasLink = extractArtifactLinks(text).some((l) => l.slug === slug);
+          const hasStepRef = isStoryStepPath(path) && splitFrontmatter(text).data.artifactSlug === slug;
+          if (hasLink || hasStepRef) loose.push(path);
         }),
       );
     }

@@ -24,7 +24,7 @@
  */
 
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, GitBranch, GitMerge, Play, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, GitBranch, GitMerge, Play, Plus, Trash2, X } from "lucide-react";
 import type { ArtifactSummary, StoryBranch, StoryDetail, StoryStep } from "../shared/types";
 import { api, errorMessage } from "./api";
 import { useData } from "./data";
@@ -271,7 +271,9 @@ const StepDesc = memo(function StepDesc({ step, storyId, editable, onSaved, desc
 // ── Step node (node row) ─────────────────────────────────────────────────────
 
 interface StepNodeProps {
-  artifact: ArtifactSummary;
+  artifact: ArtifactSummary | null;
+  /** Slug shown when the referenced artifact no longer exists (deleted/missing). */
+  fallbackSlug?: string;
   role: "prev" | "focus" | "next";
   /** Overrides `data-node` (e.g. "join-prev" so EdgeLayer draws an extra incoming edge). */
   dataNode?: string;
@@ -282,14 +284,44 @@ interface StepNodeProps {
   cursor?: boolean;
 }
 
-const StepNode = memo(function StepNode({ artifact, role, dataNode, edgeLabel: edgeLabelProp, onFocus, cursor }: StepNodeProps) {
+const StepNode = memo(function StepNode({ artifact, fallbackSlug, role, dataNode, edgeLabel: edgeLabelProp, onFocus, cursor }: StepNodeProps) {
   const { typeFor } = useData();
-  const type = typeFor(artifact.type);
-  const color = type?.color ?? "gray-400";
   const size = role === "focus" ? 44 : 32;
   // The focus node is clickable when the graph focus was derived (start selected)
   // rather than chosen by the user — clicking it then selects that step.
   const isClickable = !!onFocus;
+
+  if (!artifact) {
+    const slug = fallbackSlug ?? "unknown";
+    return (
+      <button
+        type="button"
+        className={`node missing${role === "focus" ? " focus" : ""}${isClickable ? " story-step-clickable" : ""}`}
+        data-node={dataNode ?? role}
+        data-color="destructive"
+        data-dangling="true"
+        data-edge-label={edgeLabelProp || undefined}
+        data-graph-cursor={cursor ? "true" : undefined}
+        onClick={isClickable ? onFocus : undefined}
+        disabled={!isClickable}
+        aria-current={role === "focus" && !isClickable ? "true" : undefined}
+        title={`Artifact "${slug}" no longer exists (deleted or moved)`}
+      >
+        <span className={`story-missing-badge${size === 44 ? " lg" : ""}`} aria-hidden>
+          <AlertTriangle size={size === 44 ? 22 : 16} />
+        </span>
+        <span className="text">
+          <span className="n mono">{slug}</span>
+          <span className="node-meta">
+            <span className="story-missing-chip">Missing artifact</span>
+          </span>
+        </span>
+      </button>
+    );
+  }
+
+  const type = typeFor(artifact.type);
+  const color = type?.color ?? "gray-400";
 
   return (
     <button
@@ -357,9 +389,10 @@ const CandidateNode = memo(function CandidateNode({ artifact, label, onPick, cur
 interface EdgeShape {
   key: string;
   d: string;
-  /** Palette tokens; the edge fades from the source color to the target color. "primary" = story start. */
+  /** Palette tokens; the edge fades from the source color to the target color. "primary" = story start, "destructive" = missing artifact. */
   from: string;
   to: string;
+  dangling: boolean;
   x1: number;
   x2: number;
   label: string;
@@ -404,7 +437,8 @@ const EdgeLayer = memo(function EdgeLayer({
       const fcy = fc.top + fc.height / 2 - box.top;
       const fcLeft = fc.left - box.left;
       const fcRight = fc.right - box.left;
-      const focusColor = tokenOf(focusEl.dataset.color ?? "");
+      const focusDangling = focusEl.dataset.dangling === "true";
+      const focusColor = focusDangling ? "destructive" : tokenOf(focusEl.dataset.color ?? "");
       const out: EdgeShape[] = [];
 
       // Left edge: start button → focus, or prev step → focus.
@@ -417,11 +451,13 @@ const EdgeLayer = memo(function EdgeLayer({
         const sx = lc.right - box.left;
         const ex = fcLeft - 2;
         const mid = (sx + ex) / 2;
+        const leftDangling = !showStart && leftEl.dataset.dangling === "true";
         out.push({
           key: showStart ? "start" : "prev",
           d: `M ${sx} ${lcy} C ${mid} ${lcy}, ${mid} ${fcy}, ${ex} ${fcy}`,
-          from: showStart ? "primary" : tokenOf(leftEl.dataset.color ?? ""),
+          from: showStart ? "primary" : leftDangling ? "destructive" : tokenOf(leftEl.dataset.color ?? ""),
           to: focusColor,
+          dangling: leftDangling || focusDangling,
           x1: sx,
           x2: ex,
           label: showStart ? "" : prevLabel,
@@ -438,11 +474,13 @@ const EdgeLayer = memo(function EdgeLayer({
         const sx = lc.right - box.left;
         const ex = fcLeft - 2;
         const mid = (sx + ex) / 2;
+        const jDangling = jEl.dataset.dangling === "true";
         out.push({
           key: `join-prev-${i}`,
           d: `M ${sx} ${lcy} C ${mid} ${lcy}, ${mid} ${fcy}, ${ex} ${fcy}`,
-          from: tokenOf(jEl.dataset.color ?? ""),
+          from: jDangling ? "destructive" : tokenOf(jEl.dataset.color ?? ""),
           to: focusColor,
+          dangling: jDangling || focusDangling,
           x1: sx,
           x2: ex,
           label: jEl.dataset.edgeLabel ?? "",
@@ -460,11 +498,13 @@ const EdgeLayer = memo(function EdgeLayer({
           const sx = fcRight;
           const ex = nc.left - box.left - 2;
           const mid = (sx + ex) / 2;
+          const nextDangling = nextEl.dataset.dangling === "true";
           out.push({
             key: "next",
             d: `M ${sx} ${fcy} C ${mid} ${fcy}, ${mid} ${ncy}, ${ex} ${ncy}`,
             from: focusColor,
-            to: tokenOf(nextEl.dataset.color ?? ""),
+            to: nextDangling ? "destructive" : tokenOf(nextEl.dataset.color ?? ""),
+            dangling: focusDangling || nextDangling,
             x1: sx,
             x2: ex,
             label: nextLabel,
@@ -482,11 +522,13 @@ const EdgeLayer = memo(function EdgeLayer({
         const sx = fcRight;
         const ex = nc.left - box.left - 2;
         const mid = (sx + ex) / 2;
+        const bDangling = bEl.dataset.dangling === "true";
         out.push({
           key: `branch-next-${i}`,
           d: `M ${sx} ${fcy} C ${mid} ${fcy}, ${mid} ${ncy}, ${ex} ${ncy}`,
           from: focusColor,
-          to: tokenOf(bEl.dataset.color ?? ""),
+          to: bDangling ? "destructive" : tokenOf(bEl.dataset.color ?? ""),
+          dangling: focusDangling || bDangling,
           x1: sx,
           x2: ex,
           label: bEl.dataset.edgeLabel ?? "",
@@ -532,25 +574,34 @@ const EdgeLayer = memo(function EdgeLayer({
     <>
       <svg className="edges" width="100%" height="100%" aria-hidden>
         <defs>
-          {edges.map((e, i) => (
-            <g key={e.key}>
-              <linearGradient id={`sg-edge-${i}`} gradientUnits="userSpaceOnUse" x1={e.x1} x2={e.x2} y1="0" y2="0">
-                <stop offset="0" style={{ stopColor: e.from === "primary" ? `hsl(var(--primary))` : `hsl(var(--type-${e.from}))` }} />
-                <stop offset="1" style={{ stopColor: `hsl(var(--type-${e.to}))` }} />
-              </linearGradient>
-              <marker id={`sg-arrow-${i}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-                <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: `hsl(var(--type-${e.to}))` }} />
-              </marker>
-            </g>
-          ))}
+          {edges.map((e, i) => {
+            const stopColor = (token: string) =>
+              token === "primary"
+                ? "hsl(var(--primary))"
+                : token === "destructive"
+                  ? "hsl(var(--destructive))"
+                  : `hsl(var(--type-${token}))`;
+            return (
+              <g key={e.key}>
+                <linearGradient id={`sg-edge-${i}`} gradientUnits="userSpaceOnUse" x1={e.x1} x2={e.x2} y1="0" y2="0">
+                  <stop offset="0" style={{ stopColor: stopColor(e.from) }} />
+                  <stop offset="1" style={{ stopColor: stopColor(e.to) }} />
+                </linearGradient>
+                <marker id={`sg-arrow-${i}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: stopColor(e.to) }} />
+                </marker>
+              </g>
+            );
+          })}
         </defs>
         {edges.map((e, i) => (
           <path
             key={e.key}
             d={e.d}
+            className={e.dangling ? "dangling" : undefined}
             stroke={`url(#sg-edge-${i})`}
             markerEnd={`url(#sg-arrow-${i})`}
-            style={{ color: `hsl(var(--type-${e.to}))` }}
+            style={{ color: e.to === "destructive" ? "hsl(var(--destructive))" : `hsl(var(--type-${e.to}))` }}
           />
         ))}
       </svg>
@@ -1557,8 +1608,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
 
   const renderBranchTargets = () =>
     branchStarts.map((s) => {
-      const bArtifact = bySlug.get(s.artifactSlug);
-      if (!bArtifact) return null;
+      const bArtifact = bySlug.get(s.artifactSlug) ?? null;
       const label = currentStep ? edgeLabel(bySlug, currentStep.artifactSlug, s.artifactSlug) : "";
       return (
         <div key={s.branch} className="story-branch-target">
@@ -1578,6 +1628,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
           </div>
           <StepNode
             artifact={bArtifact}
+            fallbackSlug={s.artifactSlug}
             role="next"
             dataNode="branch-next"
             edgeLabel={label}
@@ -1645,9 +1696,10 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
         <div className="story-row story-node-row">
           <div className="story-cell in">
             <div className="story-in-stack">
-              {prevStep && prevArtifact ? (
+              {prevStep ? (
                 <StepNode
                   artifact={prevArtifact}
+                  fallbackSlug={prevStep.artifactSlug}
                   role="prev"
                   onFocus={selectPrev}
                   cursor={effectiveCursor?.col === "prev" && effectiveCursor.branch === prevStep.branch && effectiveCursor.index === prevStep.index}
@@ -1660,8 +1712,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                 />
               )}
               {joinedPrevSteps.map((jp) => {
-                const jpArtifact = bySlug.get(jp.artifactSlug);
-                if (!jpArtifact) return null;
+                const jpArtifact = bySlug.get(jp.artifactSlug) ?? null;
                 const label = currentStep ? edgeLabel(bySlug, jp.artifactSlug, currentStep.artifactSlug) : "";
                 return (
                   <div key={`${jp.branch}\u0000${jp.index}`} className="story-join-source">
@@ -1682,6 +1733,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                     </div>
                     <StepNode
                       artifact={jpArtifact}
+                      fallbackSlug={jp.artifactSlug}
                       role="prev"
                       dataNode="join-prev"
                       edgeLabel={label}
@@ -1705,9 +1757,10 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
             </div>
           </div>
           <div className="story-cell focus">
-            {currentStep && focusedArtifact ? (
+            {currentStep ? (
               <StepNode
                 artifact={focusedArtifact}
+                fallbackSlug={currentStep.artifactSlug}
                 role="focus"
                 onFocus={selection.type === "start" ? selectCurrent : undefined}
                 cursor={effectiveCursor?.col === "focus"}
@@ -1715,10 +1768,11 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
             ) : null}
           </div>
           <div className="story-cell out">
-            {nextStep && nextArtifact ? (
+            {nextStep ? (
               <div className="story-next-stack">
                 <StepNode
                   artifact={nextArtifact}
+                  fallbackSlug={nextStep.artifactSlug}
                   role="next"
                   onFocus={selectNext}
                   cursor={effectiveCursor?.col === "next" && effectiveCursor.branch === nextStep.branch && effectiveCursor.index === nextStep.index}
@@ -1736,10 +1790,11 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                   </button>
                 )}
               </div>
-            ) : joinNextStep && joinNextArtifact ? (
+            ) : joinNextStep ? (
               <div className="story-next-stack">
                 <StepNode
                   artifact={joinNextArtifact}
+                  fallbackSlug={joinNextStep.artifactSlug}
                   role="next"
                   onFocus={() => onSelectStepRef.current(joinNextStep.branch, joinNextStep.index)}
                   cursor={effectiveCursor?.col === "next" && effectiveCursor.branch === joinNextStep.branch && effectiveCursor.index === joinNextStep.index}
@@ -1815,19 +1870,19 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
         {/* Description row: descriptions for prev, focus and next steps */}
         <div className="story-row story-desc-row">
           <div className="story-cell in">
-            {prevStep && prevArtifact ? (
+            {prevStep ? (
               <StepDesc step={prevStep} storyId={stableStory.id} editable={false} onSaved={savedPrev ?? undefined} />
             ) : null}
           </div>
           <div className="story-cell focus">
-            {currentStep && focusedArtifact ? (
+            {currentStep ? (
               <StepDesc step={currentStep} storyId={stableStory.id} editable onSaved={savedCurrent!} descRef={focusDescRef} />
             ) : null}
           </div>
           <div className="story-cell out">
-            {nextStep && nextArtifact ? (
+            {nextStep ? (
               <StepDesc step={nextStep} storyId={stableStory.id} editable={false} onSaved={savedNext ?? undefined} />
-            ) : joinNextStep && joinNextArtifact ? (
+            ) : joinNextStep ? (
               <StepDesc step={joinNextStep} storyId={stableStory.id} editable={false} />
             ) : null}
           </div>
@@ -2219,11 +2274,21 @@ function JoinPicker({ sources, branchLabelFor, onPick, onClose }: JoinPickerProp
                   onMouseEnter={() => setActive(i)}
                   onClick={() => onPick(`${s.branch}\u0000${s.index}`)}
                 >
-                  <TypeBadge color={color} icon={type?.icon ?? "File"} size={28} />
+                  {artifact ? (
+                    <TypeBadge color={color} icon={type?.icon ?? "File"} size={28} />
+                  ) : (
+                    <span className="story-missing-badge" aria-hidden>
+                      <AlertTriangle size={14} />
+                    </span>
+                  )}
                   <span className="story-picker-item-text">
                     <span className="story-picker-item-name">{artifact?.name ?? s.artifactSlug}</span>
                     <span className="node-meta">
-                      {artifact && <TypeChip color={color} name={artifact.type} />}
+                      {artifact ? (
+                        <TypeChip color={color} name={artifact.type} />
+                      ) : (
+                        <span className="story-missing-chip">Missing artifact</span>
+                      )}
                       <span className="story-candidate-label">
                         {branchLabelFor(s.branch)} · Step {s.index}
                       </span>

@@ -69,9 +69,8 @@ export function renameArtifactType(specsRoot: string, input: RenameArtifactTypeI
     const moves: Move[] = [];
     for (const slug of [...scan.versions.keys()].sort()) {
       const latest = latestVersion(scan, slug)!;
-      const { data } = splitFrontmatter(
-        await readFile(join(specsRoot, "artifacts", `${slug}.v${latest}.md`), "utf8"),
-      );
+      const latestPath = scan.paths.get(`${slug}\0${latest}`)!;
+      const { data } = splitFrontmatter(await readFile(join(specsRoot, latestPath), "utf8"));
       if (typeof data.type !== "string" || toKebabCase(data.type) !== oldKey) continue;
       const name = typeof data.name === "string" ? data.name : slug;
       moves.push({ oldSlug: slug, newSlug: artifactSlug(newName, name), oldName: name, newName: name, newType: newName });

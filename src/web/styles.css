@@ -1354,6 +1354,41 @@ dialog p { margin: 0; line-height: 1.5; }
 }
 .story-step-clickable:hover,
 .story-step-clickable[data-graph-cursor="true"] { opacity: 1; }
+.story-missing-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: hsl(var(--destructive) / 0.14);
+  color: hsl(var(--destructive));
+  border: 1px dashed hsl(var(--destructive) / 0.5);
+}
+.story-missing-badge.lg {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.story-missing-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: hsl(var(--destructive) / 0.12);
+  color: hsl(var(--destructive));
+  border: 1px solid hsl(var(--destructive) / 0.35);
+}
+.node.missing {
+  border-color: hsl(var(--destructive) / 0.5);
+}
+.node.missing[data-graph-cursor="true"] {
+  background: linear-gradient(160deg, hsl(var(--destructive) / 0.12) 0%, transparent 55%), hsl(var(--card));
+  box-shadow: 0 0 0 5px hsl(var(--destructive) / 0.16), var(--shadow-lift);
+}
 
 /* The focus node may also carry .story-step-clickable (when the start node is
    selected); it stays fully interactive so the user can re-select the step. */

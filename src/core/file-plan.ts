@@ -100,12 +100,20 @@ export function emptyPlan(): FilePlan {
   return { renamedFiles: [], created: [], rewritten: [], deleted: [], updatedFiles: [] };
 }
 
+const STORY_STEP_PATH = /^stories\/(?:.+\/)?steps\/\d{3}\.md$/;
+
+/** True for main-path and (nested) branch step files under `stories/`. */
+export function isStoryStepPath(path: string): boolean {
+  return STORY_STEP_PATH.test(path);
+}
+
 /**
  * Plans moving artifacts to new slugs:
  * - all versions of a moved artifact are renamed into the new type subfolder and get the new name/type
  *   in their frontmatter;
  * - links to the old slugs are rewritten, all mappings in one pass, in every markdown file under the specs root
  *   except older versions of other artifacts (history). Link text is updated only if it equals the old name.
+ * - story and branch step files whose `artifactSlug` frontmatter matches a moved artifact are updated as well.
  * Throws `conflict` if a new slug is taken or two moves end up with the same slug.
  */
 export async function planMoves(specsRoot: string, moves: Move[], scan: ArtifactScan): Promise<FilePlan> {
@@ -176,7 +184,17 @@ export async function planMoves(specsRoot: string, moves: Move[], scan: Artifact
     });
   await mapBatched(candidates, async (path) => {
     const original = await readFile(join(specsRoot, path), "utf8");
-    const content = rewrite(original);
+    let content = rewrite(original);
+    if (isStoryStepPath(path)) {
+      const { data } = splitFrontmatter(original);
+      const slug = data.artifactSlug;
+      if (typeof slug === "string") {
+        const move = bySlug.get(slug);
+        if (move && move.newSlug !== slug) {
+          content = updateFrontmatter(content, { artifactSlug: move.newSlug }, 1);
+        }
+      }
+    }
     if (content !== original) {
       plan.rewritten.push({ path, content });
       plan.updatedFiles.push(path);
