@@ -24,7 +24,7 @@ export interface ChangeArtifactMarkdownInput {
 /**
  * Command: Change Artifact Markdown.
  * Replaces the body of an artifact, targeting the file version indicated by `currentVersion`
- * (from pb.graph-specs.json). When `currentVersion` is set:
+ * (from pb.gdd.json). When `currentVersion` is set:
  * - if `<slug>.<currentVersion>.md` already exists, it is overwritten in place;
  * - otherwise a new file is created at that version, copying frontmatter from the latest
  *   existing version file and leaving older files intact.

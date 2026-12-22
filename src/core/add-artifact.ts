@@ -12,7 +12,7 @@ export interface AddArtifactInput {
   content?: unknown;
   /**
    * Version label to use in the file path, e.g. "v2". When omitted, defaults to "v1".
-   * Comes from `currentVersion` in pb.graph-specs.json.
+   * Comes from `currentVersion` in pb.gdd.json.
    */
   currentVersion?: string;
 }
@@ -99,7 +99,7 @@ export async function slugExists(specsRoot: string, slug: string): Promise<boole
  * Command: Add Artifact.
  * Writes `<specsRoot>/artifacts/<type-kebab>/<slug>.<currentVersion>.md` with frontmatter (name, type, version)
  * and the content. The slug is `<type-kebab>-<name-kebab>`. The version label defaults to "v1" and can be
- * overridden via `currentVersion` (from pb.graph-specs.json). Rejects if the artifact type does not exist or
+ * overridden via `currentVersion` (from pb.gdd.json). Rejects if the artifact type does not exist or
  * an artifact with the same slug already exists (in any version).
  */
 export async function addArtifact(

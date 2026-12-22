@@ -9,7 +9,7 @@ import { listTags } from "./list-tags.js";
 let specsRoot: string;
 
 beforeEach(async () => {
-  specsRoot = await mkdtemp(join(tmpdir(), "graph-specs-delete-tag-"));
+  specsRoot = await mkdtemp(join(tmpdir(), "pb-gdd-delete-tag-"));
 });
 
 afterEach(async () => {

@@ -49,7 +49,7 @@ describe("initSpecs", () => {
     const dir = await mkdtemp(join(tmpdir(), "gs-"));
     try {
       await initSpecs(dir);
-      expect(JSON.parse(await readFile(join(dir, "pb.graph-specs.json"), "utf8"))).toEqual({
+      expect(JSON.parse(await readFile(join(dir, "pb.gdd.json"), "utf8"))).toEqual({
         specsRoot: "specs/",
       });
       expect((await readdir(join(dir, "specs"))).sort()).toEqual(["artifacts", "stories", "types"]);

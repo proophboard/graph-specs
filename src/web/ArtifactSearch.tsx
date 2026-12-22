@@ -36,8 +36,8 @@ export const ArtifactSearch = forwardRef<ArtifactSearchHandle, { onPick: (slug: 
         input.current?.select();
       }, 0);
     };
-    window.addEventListener("graph-specs:search", handler);
-    return () => window.removeEventListener("graph-specs:search", handler);
+    window.addEventListener("pb-gdd:search", handler);
+    return () => window.removeEventListener("pb-gdd:search", handler);
   }, []);
 
   const results = useMemo(() => searchArtifacts(artifacts, query), [artifacts, query]);

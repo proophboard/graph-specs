@@ -154,7 +154,7 @@ export function Topbar() {
             <strong>prooph</strong> board
           </h1>
           <img src="/logo-icon.png" alt="" />
-          <span className="product">graph-specs</span>
+          <span className="product">pb-gdd</span>
         </div>
         <div className="top-context">
           <ViewActions onCreate={setCreating} searchRef={searchRef} />

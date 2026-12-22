@@ -1,6 +1,6 @@
 # Configuration and init
 
-Run `npx @proophboard/graph-specs` in a directory. The CLI looks for `pb.graph-specs.json` in the
+Run `npx @proophboard/pb-gdd` in a directory. The CLI looks for `pb.gdd.json` in the
 current working directory:
 
 ```json
@@ -35,9 +35,9 @@ The old `v1` files remain on disk and in version control as history. The graph s
 
 | Command | Description |
 |---------|-------------|
-| `graph-specs` / `graph-specs serve [--port n]` | Read the config and serve the specs root with the web UI. |
-| `graph-specs init` | Create the config and the specs directory. Fails if a config already exists. |
-| `graph-specs help` | Usage. |
+| `pb-gdd` / `pb-gdd serve [--port n]` | Read the config and serve the specs root with the web UI. |
+| `pb-gdd init` | Create the config and the specs directory. Fails if a config already exists. |
+| `pb-gdd help` | Usage. |
 
 If no config exists, `serve` offers to run init (interactive terminals only; otherwise it exits with code 1 and
 points to `init`).
@@ -45,7 +45,7 @@ points to `init`).
 ## What init creates
 
 ```
-pb.graph-specs.json      { "specsRoot": "specs/" }
+pb.gdd.json      { "specsRoot": "specs/" }
 specs/
   artifacts/.gitkeep
   stories/.gitkeep

@@ -38,7 +38,7 @@ import { removeStep } from "../core/remove-step.js";
 import { removeStory } from "../core/remove-story.js";
 import { CommandError } from "../core/errors.js";
 
-const HELP = `graph-specs - organize markdown specs as a graph
+const HELP = `pb-gdd - organize markdown specs as a graph
 
 IMPORTANT FOR AI AGENTS
   Do not write spec files directly. All writes must go through this CLI so that
@@ -46,31 +46,31 @@ IMPORTANT FOR AI AGENTS
   Reading spec files directly from the filesystem is fine.
 
 Usage:
-  graph-specs [--help|-h]
+  pb-gdd [--help|-h]
       Print this help text.
 
-  graph-specs [serve] [--port <n>] [--config <path>]
+  pb-gdd [serve] [--port <n>] [--config <path>]
       Start the local web UI (default port 4321). Not useful for agents; use
       the read/query commands below instead.
-      --config   path to pb.graph-specs.json (defaults to ./pb.graph-specs.json).
+      --config   path to pb.gdd.json (defaults to ./pb.gdd.json).
                  Useful when running from outside the specs directory, e.g.
-                 from the repo root: graph-specs serve --config system-specs/pb.graph-specs.json
+                 from the repo root: pb-gdd serve --config system-specs/pb.gdd.json
 
-  graph-specs init [--no-preset]
+  pb-gdd init [--no-preset]
       Create ${CONFIG_FILE} and the specs/ directory. Pass --no-preset to skip
       the built-in example types and tags.
 
 READING
 
-  graph-specs list-artifact-types
+  pb-gdd list-artifact-types
       Print all artifact types as a JSON array. Run this first to discover
       valid type names before calling add-artifact or change-artifact-type.
 
-  graph-specs list-tags
+  pb-gdd list-tags
       Print all configured tags as a JSON array. Tags without a config are valid
       (plain #Hashtag in markdown) but won't appear here.
 
-  graph-specs list-artifacts [--type <name>] [--q <text>] [--limit <n>]
+  pb-gdd list-artifacts [--type <name>] [--q <text>] [--limit <n>]
                               [--after <slug>] [--include-content] [--all]
       Print artifacts as JSON lines (one per line). Each object includes the
       slug, name, type, tags, and incoming/outgoing relationship lists.
@@ -81,7 +81,7 @@ READING
       --include-content  include the full markdown body in each record
       --all      stream all pages without stopping
 
-  graph-specs get-artifact <slug>
+  pb-gdd get-artifact <slug>
       Print one artifact as JSON with its full markdown content and all
       incoming/outgoing relationships. Use this to read an artifact before
       editing it.
@@ -96,52 +96,52 @@ STORIES
   within each branch. Use --branch "" for the main path and --branch
   <branch-path> for a branch ("a/b" addresses sub-branch b of branch a).
 
-  graph-specs list-stories
+  pb-gdd list-stories
       Print all stories as a JSON array.
 
-  graph-specs get-story <story-id>
+  pb-gdd get-story <story-id>
       Print one story as JSON with description, branches and all steps
       (branch path, artifact slug, content, fork/join references).
 
-  graph-specs add-story --name <name> --category <category> [--content <markdown>]
+  pb-gdd add-story --name <name> --category <category> [--content <markdown>]
       Create a story. The id is <category-kebab>/<name-kebab>.
 
-  graph-specs change-story-description <story-id> --content <markdown>
+  pb-gdd change-story-description <story-id> --content <markdown>
       Replace the story description body of index.md.
 
-  graph-specs remove-story <story-id>
+  pb-gdd remove-story <story-id>
       Delete the whole story folder including all branches.
 
-  graph-specs add-step <story-id> --artifact <slug> [--branch <branch-path>] [--content <markdown>]
+  pb-gdd add-step <story-id> --artifact <slug> [--branch <branch-path>] [--content <markdown>]
       Append a step to the main path or the given branch.
 
-  graph-specs update-step <story-id> --step <n> [--branch <branch-path>] --content <markdown>
+  pb-gdd update-step <story-id> --step <n> [--branch <branch-path>] --content <markdown>
       Replace the markdown body of a step, preserving its frontmatter refs.
 
-  graph-specs remove-step <story-id> --step <n> [--branch <branch-path>]
+  pb-gdd remove-step <story-id> --step <n> [--branch <branch-path>]
       Remove the step and all following steps of that branch. Branches forking
       off any removed step are removed as well; dangling join references are
       cleaned from the remaining step files.
 
-  graph-specs add-branch <story-id> --name <branch-name> --artifact <slug> --from-step <n> [--from-branch <branch-path>] [--content <markdown>]
+  pb-gdd add-branch <story-id> --name <branch-name> --artifact <slug> --from-step <n> [--from-branch <branch-path>] [--content <markdown>]
       Create a branch forking at the given step of the parent path. The branch's
       first step references the given artifact. The fork step records the branch
       in its frontmatter; the branch's first step records the fork.
 
-  graph-specs remove-branch <story-id> --branch <branch-path>
+  pb-gdd remove-branch <story-id> --branch <branch-path>
       Delete the branch folder including its steps and sub-branches, then clean
       dangling fork/join references from the remaining step files.
 
-  graph-specs join-branch <story-id> --branch <branch-path> --step <n> --from-branch <branch-path> --from-step <n>
+  pb-gdd join-branch <story-id> --branch <branch-path> --step <n> --from-branch <branch-path> --from-step <n>
       Join a source step (of --from-branch) into the target step (--step of
       --branch). Both involved step files record the join in their frontmatter.
 
-  graph-specs remove-join <story-id> --branch <branch-path> --step <n> --from-branch <branch-path> --from-step <n>
+  pb-gdd remove-join <story-id> --branch <branch-path> --step <n> --from-branch <branch-path> --from-step <n>
       Remove a previously recorded join between the two steps.
 
 WRITING
 
-  graph-specs add-artifact-type --name <name> --color <palette-color> --icon <LucideIconName> [--category <category>]
+  pb-gdd add-artifact-type --name <name> --color <palette-color> --icon <LucideIconName> [--category <category>]
       Create a new artifact type. color must be a palette token: a hue name
       combined with a shade, e.g. "blue-500". Valid hues: red, orange, amber,
       green, teal, cyan, blue, violet, pink, gray. Valid shades: 100–900 in
@@ -149,12 +149,12 @@ WRITING
       icon name (PascalCase, e.g. "ShoppingCart"). --category is an optional
       free-form label used to group types in the UI (e.g. "Architecture").
 
-  graph-specs update-artifact-type --name <name> [--color <palette-color>] [--icon <LucideIconName>]
+  pb-gdd update-artifact-type --name <name> [--color <palette-color>] [--icon <LucideIconName>]
       Change the color and/or icon of an existing type. --name is the current
       type name. color and icon follow the same rules as add-artifact-type.
       At least one of --color or --icon is required.
 
-  graph-specs add-artifact --name <name> --type <type-name> [--content <markdown>]
+  pb-gdd add-artifact --name <name> --type <type-name> [--content <markdown>]
       Create a new artifact. --type must match an existing type name from
       list-artifact-types. --content is the initial markdown body; omit to
       start blank. The new slug is printed on success.

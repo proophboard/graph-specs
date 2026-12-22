@@ -506,7 +506,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
             color={cfg?.color}
             icon={cfg?.icon}
             onClick={() => {
-              window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${name}` }));
+              window.dispatchEvent(new CustomEvent("pb-gdd:search", { detail: `#${name}` }));
             }}
           />
         );

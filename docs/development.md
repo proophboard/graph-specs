@@ -12,7 +12,7 @@ npm run typecheck    # tsc for node and web code
 ## Running
 
 ```sh
-node dist/cli/index.js serve --port 4321   # after npm run build; uses ./pb.graph-specs.json
+node dist/cli/index.js serve --port 4321   # after npm run build; uses ./pb.gdd.json
 ```
 
 Hot-reload UI development, in two terminals:

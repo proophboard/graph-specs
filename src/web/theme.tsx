@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 export type ThemeChoice = "light" | "dark" | "system";
 export type EffectiveTheme = "light" | "dark";
 
-const KEY = "graph-specs-theme";
+const KEY = "pb-gdd-theme";
 
 interface ThemeState {
   choice: ThemeChoice;

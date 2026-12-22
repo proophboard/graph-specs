@@ -67,7 +67,7 @@ export const TagIcons = memo(function TagIcons({
                   icon={entry.icon}
                   size={13}
                   onClick={() => {
-                    window.dispatchEvent(new CustomEvent("graph-specs:search", { detail: `#${entry.name}` }));
+                    window.dispatchEvent(new CustomEvent("pb-gdd:search", { detail: `#${entry.name}` }));
                   }}
         />
       ))}

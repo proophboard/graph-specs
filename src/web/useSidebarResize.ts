@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const SIDEBAR_WIDTH_KEY = "graph-specs-sidebar-width";
+const SIDEBAR_WIDTH_KEY = "pb-gdd-sidebar-width";
 const SIDEBAR_MIN = 320;
 const SIDEBAR_MAX = 860;
 const SIDEBAR_DEFAULT = 420;

@@ -8,7 +8,7 @@ import { listTags } from "./list-tags.js";
 let specsRoot: string;
 
 beforeEach(async () => {
-  specsRoot = await mkdtemp(join(tmpdir(), "graph-specs-add-tag-"));
+  specsRoot = await mkdtemp(join(tmpdir(), "pb-gdd-add-tag-"));
 });
 
 afterEach(async () => {

@@ -8,7 +8,7 @@ export interface GraphFilter {
 }
 
 const EMPTY: GraphFilter = { types: [], tags: [] };
-const STORAGE_KEY = "graph-specs-graph-filter";
+const STORAGE_KEY = "pb-gdd-graph-filter";
 
 function load(): GraphFilter {
   try {

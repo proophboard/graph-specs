@@ -43,7 +43,7 @@ function cssColor(name: string, fallback: string): string {
 
 /** Defines (or redefines) the editor theme from the current CSS variables, and activates it. */
 export function applyMonacoTheme(theme: EffectiveTheme): string {
-  const name = `graph-specs-${theme}`;
+  const name = `pb-gdd-${theme}`;
   const dark = theme === "dark";
   monaco.editor.defineTheme(name, {
     base: dark ? "vs-dark" : "vs",

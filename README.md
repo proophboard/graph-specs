@@ -1,9 +1,9 @@
-# graph-specs
+# Graph-Driven Design
 Organize markdown specs as a graph
 
 ## What it is
 
-graph-specs turns a folder of Markdown files into an interactive graph. Each file is an **artifact** — a service, a database table, a user story, a decision, or anything else worth tracking. Artifacts link to each other via standard Markdown links; those links become the edges of the graph.
+`pb-gdd` turns a folder of Markdown files into an interactive graph. Each file is an **artifact** — a service, a database table, a user story, a decision, or anything else worth tracking. Artifacts link to each other via standard Markdown links; those links become the edges of the graph.
 
 You browse the graph in a local web UI: click any node to focus it, see its neighbors, and edit its Markdown body. Changes write directly to the files on disk, so your specs stay in version control.
 
@@ -11,14 +11,14 @@ You browse the graph in a local web UI: click any node to focus it, see its neig
 
 ```sh
 cd my-project
-npx @proophboard/graph-specs init
-npx @proophboard/graph-specs serve
+npx pb-gdd init
+npx pb-gdd serve
 ```
 
-`init` creates a `pb.graph-specs.json` config file and a `specs/` directory with a preset of *types* and *tags*:
+`init` creates a `pb.gdd.json` config file and a `specs/` directory with a preset of *types* and *tags*:
 
 ```
-pb.graph-specs.json
+pb.gdd.json
 specs/
   artifacts/
   stories/
@@ -28,7 +28,7 @@ specs/
 
 If you want to start blank, you can omit the preset with:
 
-`npx @proophboard/graph-specs init --no-preset`
+`npx @proophboard/pb-gdd init --no-preset`
 
 You can, of course, also change the preset to your liking in the web UI.
 
@@ -37,7 +37,7 @@ You can, of course, also change the preset to your liking in the web UI.
 The port is configurable:
 
 ```sh
-npx @proophboard/graph-specs serve --port 8080
+npx @proophboard/pb-gdd serve --port 8080
 ```
 
 ## Artifacts and types
@@ -46,7 +46,7 @@ An **artifact** has a name, a **type**, a unique slug, and a free-form Markdown 
 
 Artifact files are stored as `<slug>.v<n>.md` with a YAML frontmatter block. All versions live alongside each other; only the highest version is shown.
 
-To start writing all new artifacts and edits to a new version, set `"currentVersion": "v2"` (or any `v<number>`) in `pb.graph-specs.json`. Existing version files are left intact as history. See [docs/configuration.md](docs/configuration.md) for details.
+To start writing all new artifacts and edits to a new version, set `"currentVersion": "v2"` (or any `v<number>`) in `pb.gdd.json`. Existing version files are left intact as history. See [docs/configuration.md](docs/configuration.md) for details.
 
 ## Linking artifacts
 
@@ -84,14 +84,14 @@ See [docs/](docs/README.md).
 
 ## Real-world example
 
-The graph-specs for `@proophboard/graph-specs` 🙃 can be found in [system-specs/](system-specs/).
+The pb-gdd for `@proophboard/pb-gdd` 🙃 can be found in [system-specs/](system-specs/).
 If you want to view them in the Web UI, check out the repo and run:
 
 ```bash
-git clone https://github.com/proophboard/graph-specs.git
-cd graph-specs
+git clone https://github.com/proophboard/pb-gdd.git
+cd pb-gdd
 npm install
 npm run serve:docs
 ```
 
-(`npx @proophboard/graph-specs serve` won't work from inside the repo itself — npm finds the repo's own `package.json` and tries to run a local binary instead of the published one.)
+(`npx @proophboard/pb-gdd serve` won't work from inside the repo itself — npm finds the repo's own `package.json` and tries to run a local binary instead of the published one.)

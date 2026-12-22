@@ -1,5 +1,5 @@
 {
-  "name": "@proophboard/graph-specs",
+  "name": "@proophboard/pb-gdd",
   "version": "0.7.0",
   "description": "Organize markdown specs as a graph",
   "license": "MIT",
@@ -8,7 +8,7 @@
   },
   "type": "module",
   "bin": {
-    "graph-specs": "dist/cli/index.js"
+    "pb-gdd": "dist/cli/index.js"
   },
   "files": [
     "dist",
@@ -28,7 +28,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",
     "prepack": "npm run build",
-    "serve:docs": "node dist/cli/index.js serve -c system-specs/pb.graph-specs.json"
+    "serve:docs": "node dist/cli/index.js serve -c system-specs/pb.gdd.json"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

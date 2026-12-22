@@ -9,7 +9,7 @@ export type ResolvedRecentItem =
   | { kind: "artifact"; artifact: ArtifactSummary }
   | { kind: "story"; story: StorySummary };
 
-export const RECENT_STORAGE_KEY = "graph-specs-recent";
+export const RECENT_STORAGE_KEY = "pb-gdd-recent";
 export const MAX_RECENT_DISPLAY = 5;
 const MAX_RECENT_STORED = 20;
 

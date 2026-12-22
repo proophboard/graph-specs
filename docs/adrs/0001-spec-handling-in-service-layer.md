@@ -5,9 +5,9 @@
 
 ## Context
 
-graph-specs has three components: a CLI, a web server, and a React web app. The CLI organizes spec files
+pb-gdd has three components: a CLI, a web server, and a React web app. The CLI organizes spec files
 (init, and more to come). The web server exposes the same specs for browsing. Both need to find, read,
-validate and (in the CLI's case) write spec files and the `pb.graph-specs.json` config.
+validate and (in the CLI's case) write spec files and the `pb.gdd.json` config.
 
 If each component implements its own file handling, the rules (what counts as a spec, path safety,
 config resolution, directory conventions like `artifacts/` and `stories/`) drift apart and have to be

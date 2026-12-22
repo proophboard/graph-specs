@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 
-export const CONFIG_FILE = "pb.graph-specs.json";
+export const CONFIG_FILE = "pb.gdd.json";
 
 export interface GraphSpecsConfig {
   /** Directory containing the specs, relative to the config file. */

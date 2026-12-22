@@ -32,7 +32,7 @@ export interface InitResult {
 }
 
 /**
- * Writes pb.graph-specs.json and creates the specs dir with its sub directories.
+ * Writes pb.gdd.json and creates the specs dir with its sub directories.
  * Refuses to overwrite an existing config. Returns the created specs root and
  * an optional warning when AGENTS.md was already present.
  */
@@ -76,7 +76,7 @@ export async function initSpecs(dir: string, options: InitOptions = {}): Promise
   if (await exists(agentsDest)) {
     agentsWarning =
       "Warning: AGENTS.md already exists and was not overwritten. " +
-      "Review and merge updates manually from https://github.com/proophboard/graph-specs/blob/main/AGENTS.md";
+      "Review and merge updates manually from https://github.com/proophboard/pb-gdd/blob/main/AGENTS.md";
   } else {
     const agentsSrc = join(PRESET_DIR, "AGENTS.md");
     if (await exists(agentsSrc)) {
