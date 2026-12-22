@@ -1,6 +1,6 @@
 # Configuration and init
 
-Run `npx @proophboard/pb-gdd` in a directory. The CLI looks for `pb.gdd.json` in the
+Run `npx pb-gdd` in a directory. The CLI looks for `pb.gdd.json` in the
 current working directory:
 
 ```json

@@ -28,7 +28,7 @@ specs/
 
 If you want to start blank, you can omit the preset with:
 
-`npx @proophboard/pb-gdd init --no-preset`
+`npx pb-gdd init --no-preset`
 
 You can, of course, also change the preset to your liking in the web UI.
 
@@ -37,7 +37,7 @@ You can, of course, also change the preset to your liking in the web UI.
 The port is configurable:
 
 ```sh
-npx @proophboard/pb-gdd serve --port 8080
+npx pb-gdd serve --port 8080
 ```
 
 ## Artifacts and types
@@ -84,7 +84,7 @@ See [docs/](docs/README.md).
 
 ## Real-world example
 
-The pb-gdd for `@proophboard/pb-gdd` 🙃 can be found in [system-specs/](system-specs/).
+The pb-gdd for `pb-gdd` 🙃 can be found in [system-specs/](system-specs/).
 If you want to view them in the Web UI, check out the repo and run:
 
 ```bash
@@ -94,4 +94,4 @@ npm install
 npm run serve:docs
 ```
 
-(`npx @proophboard/pb-gdd serve` won't work from inside the repo itself — npm finds the repo's own `package.json` and tries to run a local binary instead of the published one.)
+(`npx pb-gdd serve` won't work from inside the repo itself — npm finds the repo's own `package.json` and tries to run a local binary instead of the published one.)

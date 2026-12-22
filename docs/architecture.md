@@ -8,7 +8,7 @@ specs dir (markdown, git-versioned)
         │               ── /ws     ──►  live "changed" events
         └── serves dist/web (static, SPA fallback)
         ▲
-       CLI (`npx @proophboard/pb-gdd`)
+       CLI (`npx pb-gdd`)
 ```
 
 ## Dependencies

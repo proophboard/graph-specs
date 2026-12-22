@@ -35,8 +35,8 @@ Pass `--no-preset` to skip the copy and start with empty types and tags director
 ### CLI
 
 ```sh
-npx @proophboard/pb-gdd init             # with preset
-npx @proophboard/pb-gdd init --no-preset # skip preset
+npx pb-gdd init             # with preset
+npx pb-gdd init --no-preset # skip preset
 ```
 
 
@@ -63,7 +63,7 @@ Writes `<specsRoot>/types/<kebab-case-name>.json`:
 ### CLI
 
 ```sh
-npx @proophboard/pb-gdd add-artifact-type --name "Order Item" --color "blue-2" --icon ShoppingCart
+npx pb-gdd add-artifact-type --name "Order Item" --color "blue-2" --icon ShoppingCart
 ```
 
 ### HTTP
@@ -102,7 +102,7 @@ rejected with a validation error, as is a call without `color` or `icon`. Unknow
 ### CLI
 
 ```sh
-npx @proophboard/pb-gdd update-artifact-type --name "Order Item" --color "red-2" --icon Package
+npx pb-gdd update-artifact-type --name "Order Item" --color "red-2" --icon Package
 ```
 
 ### HTTP
@@ -145,8 +145,8 @@ Rules:
 Result: `{ oldType, newType, name, typeFile, movedArtifacts: [{ oldSlug, newSlug }], renamedFiles, updatedFiles, dryRun }`.
 
 ```sh
-npx @proophboard/pb-gdd rename-artifact-type Component --new-name "UI Element" --dry-run
-npx @proophboard/pb-gdd rename-artifact-type Component --new-name "UI Element"
+npx pb-gdd rename-artifact-type Component --new-name "UI Element" --dry-run
+npx pb-gdd rename-artifact-type Component --new-name "UI Element"
 ```
 
 ```
@@ -170,8 +170,8 @@ lists the artifacts and deletes nothing. Change their type (Change Artifact Type
 Result: `{ type, name, deletable, deleted, dryRun, artifacts }`, where `artifacts` are the slugs that use the type.
 
 ```sh
-npx @proophboard/pb-gdd delete-artifact-type "Order Item" --dry-run
-npx @proophboard/pb-gdd delete-artifact-type "Order Item"
+npx pb-gdd delete-artifact-type "Order Item" --dry-run
+npx pb-gdd delete-artifact-type "Order Item"
 ```
 
 ```
@@ -213,7 +213,7 @@ An unknown type fails with `validation`, an existing slug with `conflict`.
 ### CLI
 
 ```sh
-npx @proophboard/pb-gdd add-artifact --name "Order Item" --type Entity --content "# Order Item"
+npx pb-gdd add-artifact --name "Order Item" --type Entity --content "# Order Item"
 ```
 
 ### HTTP
@@ -241,7 +241,7 @@ the next time an artifact is read: every query validates the cache against the f
 re-parses what changed. This also covers edits made outside pb-gdd, e.g. in an editor or by `git checkout`.
 
 ```sh
-npx @proophboard/pb-gdd change-artifact-markdown entity-a --content "# New body"
+npx pb-gdd change-artifact-markdown entity-a --content "# New body"
 ```
 
 ```
@@ -269,8 +269,8 @@ deletes nothing. Remove the links first, e.g. with Change Artifact Markdown.
 Result: `{ slug, deletable, deleted, dryRun, files, relationships, looseReferences }`.
 
 ```sh
-npx @proophboard/pb-gdd delete-artifact entity-b --dry-run
-npx @proophboard/pb-gdd delete-artifact entity-b
+npx pb-gdd delete-artifact entity-b --dry-run
+npx pb-gdd delete-artifact entity-b
 ```
 
 ```
@@ -311,9 +311,9 @@ run one after another. A CLI call and a running server are not coordinated.
 ### CLI
 
 ```sh
-npx @proophboard/pb-gdd rename-artifact component-sidebar --name "Side Nav" --dry-run
-npx @proophboard/pb-gdd rename-artifact component-sidebar --name "Side Nav"
-npx @proophboard/pb-gdd change-artifact-type component-side-nav --type Surface
+npx pb-gdd rename-artifact component-sidebar --name "Side Nav" --dry-run
+npx pb-gdd rename-artifact component-sidebar --name "Side Nav"
+npx pb-gdd change-artifact-type component-side-nav --type Surface
 ```
 
 ### HTTP
@@ -337,7 +337,7 @@ Core: `listArtifactTypes(specsRoot)` in `src/core/list-artifact-types.ts`.
 All types, sorted by name: `{ items: [{ name, color, icon, file }] }`. Invalid type files are skipped.
 
 ```sh
-npx @proophboard/pb-gdd list-artifact-types
+npx pb-gdd list-artifact-types
 ```
 
 ```
@@ -363,9 +363,9 @@ Result: `{ items: [{ name, slug, type, version, file, relationships, tags, conte
 `null` on the last page. `tags` is the array of hashtag names (without `#`) extracted from the artifact's markdown body.
 
 ```sh
-npx @proophboard/pb-gdd list-artifacts --type Event --limit 20      # JSON lines, cursor on stderr
-npx @proophboard/pb-gdd list-artifacts --after event-todo-added
-npx @proophboard/pb-gdd list-artifacts --all --include-content      # walk all pages
+npx pb-gdd list-artifacts --type Event --limit 20      # JSON lines, cursor on stderr
+npx pb-gdd list-artifacts --after event-todo-added
+npx pb-gdd list-artifacts --all --include-content      # walk all pages
 ```
 
 ```
@@ -378,7 +378,7 @@ GET /api/artifacts?tags=HotSpot%2CMilestone1
 Core: `getArtifact(index, { slug })`. Returns one artifact with `content`, `relationships` and `tags`; `not-found` if unknown.
 
 ```sh
-npx @proophboard/pb-gdd get-artifact component-sidebar
+npx pb-gdd get-artifact component-sidebar
 ```
 
 ```

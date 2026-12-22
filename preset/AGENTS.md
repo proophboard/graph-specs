@@ -9,7 +9,7 @@ Use the `pb-gdd` CLI for all writes. Reading spec files directly from the filesy
 
 ```sh
 node_modules/.bin/pb-gdd --help   # if installed locally
-npx @proophboard/pb-gdd --help    # if not installed
+npx pb-gdd --help    # if not installed
 ```
 
 ## Typical workflow
