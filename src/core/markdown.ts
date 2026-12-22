@@ -1,25 +1,34 @@
 /** Small, dependency-free helpers for artifact markdown: frontmatter and artifact links. */
 
 export interface Frontmatter {
-  data: Record<string, string | number>;
+  /** Values: JSON string, number, or JSON array/object (used by story step refs). */
+  data: Record<string, unknown>;
   /** Markdown after the frontmatter block. */
   body: string;
 }
 
-/** Parses a flat `key: value` frontmatter block. Values: JSON string, number, or plain text. */
+/** Parses a flat `key: value` frontmatter block. Values: JSON string, number, JSON array/object, or plain text. */
 export function splitFrontmatter(text: string): Frontmatter {
   const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
   if (!match) return { data: {}, body: text };
-  const data: Record<string, string | number> = {};
+  const data: Record<string, unknown> = {};
   for (const line of (match[1] ?? "").split(/\r?\n/)) {
     const kv = /^([A-Za-z_][\w-]*):[ \t]*(.*)$/.exec(line);
     if (!kv) continue;
     const raw = (kv[2] ?? "").trim();
-    let value: string | number = raw;
+    let value: unknown = raw;
     if (raw.startsWith('"')) {
       try {
         const parsed: unknown = JSON.parse(raw);
         if (typeof parsed === "string") value = parsed;
+      } catch {
+        /* keep raw */
+      }
+    } else if (/^[[{]/.test(raw)) {
+      // Structured value (story step refs). Single-line JSON only; keeps the
+      // parser dependency-free. Values that fail to parse stay as raw text.
+      try {
+        value = JSON.parse(raw);
       } catch {
         /* keep raw */
       }

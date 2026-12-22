@@ -170,40 +170,138 @@ describe("buildGraph", () => {
 });
 
 describe("story graph cursor navigation", () => {
+  const step = (branch: string, index: number) => ({
+    index,
+    artifactSlug: `slug-${index}`,
+    content: "",
+    branch,
+    forkedFrom: null,
+    branchStarts: [],
+    joinsInto: null,
+    joinedBy: [],
+  });
+
   const startCtx: StoryCursorContext = {
     selectionType: "start",
-    prevIndex: null,
+    prevStep: null,
+    joinedPrevSteps: [],
     hasFocus: true,
-    nextIndex: 2,
+    nextStep: step("", 2),
+    joinNextStep: null,
+    branchStarts: [],
     candidateSlugs: [],
+    canBranch: false,
     canAddStep: false,
+    canJoin: false,
   };
 
   const midCtx: StoryCursorContext = {
     selectionType: "step",
-    prevIndex: 1,
+    prevStep: step("", 1),
+    joinedPrevSteps: [],
     hasFocus: true,
-    nextIndex: 3,
+    nextStep: step("", 3),
+    joinNextStep: null,
+    branchStarts: [],
     candidateSlugs: [],
+    canBranch: false,
     canAddStep: false,
+    canJoin: false,
+  };
+
+  const joinedCtx: StoryCursorContext = {
+    selectionType: "step",
+    prevStep: step("", 1),
+    joinedPrevSteps: [step("gold", 2)],
+    hasFocus: true,
+    nextStep: null,
+    joinNextStep: null,
+    branchStarts: [],
+    candidateSlugs: [],
+    canBranch: false,
+    canAddStep: true,
+    canJoin: false,
+  };
+
+  const joinTargetCtx: StoryCursorContext = {
+    selectionType: "step",
+    prevStep: step("", 1),
+    joinedPrevSteps: [],
+    hasFocus: true,
+    nextStep: null,
+    joinNextStep: step("", 3),
+    branchStarts: [],
+    candidateSlugs: [],
+    canBranch: false,
+    canAddStep: false,
+    canJoin: false,
+  };
+
+  const forkCtx: StoryCursorContext = {
+    selectionType: "step",
+    prevStep: step("", 1),
+    joinedPrevSteps: [],
+    hasFocus: true,
+    nextStep: null,
+    joinNextStep: null,
+    branchStarts: [step("gold", 1), step("silver", 1)],
+    candidateSlugs: [],
+    canBranch: false,
+    canAddStep: false,
+    canJoin: false,
+  };
+
+  const nextBranchableCtx: StoryCursorContext = {
+    selectionType: "step",
+    prevStep: null,
+    joinedPrevSteps: [],
+    hasFocus: true,
+    nextStep: step("", 2),
+    joinNextStep: null,
+    branchStarts: [step("alt", 1)],
+    candidateSlugs: [],
+    canBranch: true,
+    canAddStep: false,
+    canJoin: false,
   };
 
   const endWithCandidatesCtx: StoryCursorContext = {
     selectionType: "step",
-    prevIndex: null,
+    prevStep: null,
+    joinedPrevSteps: [],
     hasFocus: true,
-    nextIndex: null,
+    nextStep: null,
+    joinNextStep: null,
+    branchStarts: [],
     candidateSlugs: ["c-one", "c-two", "c-three"],
+    canBranch: false,
     canAddStep: false,
+    canJoin: false,
+  };
+
+  const endWithCandidatesBranchableCtx: StoryCursorContext = {
+    ...endWithCandidatesCtx,
+    canBranch: true,
   };
 
   const endNoCandidatesCtx: StoryCursorContext = {
     selectionType: "step",
-    prevIndex: 1,
+    prevStep: step("", 1),
+    joinedPrevSteps: [],
     hasFocus: true,
-    nextIndex: null,
+    nextStep: null,
+    joinNextStep: null,
+    branchStarts: [],
     candidateSlugs: [],
+    canBranch: false,
     canAddStep: true,
+    canJoin: false,
+  };
+
+  const endJoinableCtx: StoryCursorContext = {
+    ...endNoCandidatesCtx,
+    canAddStep: false,
+    canJoin: true,
   };
 
   const endAddingBusyCtx: StoryCursorContext = {
@@ -216,22 +314,59 @@ describe("story graph cursor navigation", () => {
     expect(resolveStoryCursor(null, midCtx)).toEqual({ col: "focus" });
     expect(resolveStoryCursor(null, endWithCandidatesCtx)).toEqual({ col: "focus" });
     expect(resolveStoryCursor({ col: "candidate", slug: "removed" }, endWithCandidatesCtx)).toEqual({ col: "focus" });
-    expect(resolveStoryCursor({ col: "prev", index: 99 }, midCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "prev", branch: "", index: 99 }, midCtx)).toEqual({ col: "focus" });
     expect(resolveStoryCursor({ col: "start" }, midCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "branch", branch: "gone" }, forkCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "joinPrev", branch: "gold", index: 2 }, joinedCtx)).toEqual({ col: "joinPrev", branch: "gold", index: 2 });
   });
 
   it("moves horizontally between start/prev, focus, and next", () => {
     expect(moveStoryCursor(null, "ArrowLeft", startCtx)).toEqual({ col: "start" });
     expect(moveStoryCursor(null, "ArrowRight", startCtx)).toEqual({ col: "focus" });
-    expect(moveStoryCursor({ col: "focus" }, "ArrowRight", startCtx)).toEqual({ col: "next", index: 2 });
-    expect(moveStoryCursor({ col: "next", index: 2 }, "ArrowRight", startCtx)).toEqual({ col: "next", index: 2 });
-    expect(moveStoryCursor({ col: "next", index: 2 }, "ArrowLeft", startCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "focus" }, "ArrowRight", startCtx)).toEqual({ col: "next", branch: "", index: 2 });
+    expect(moveStoryCursor({ col: "next", branch: "", index: 2 }, "ArrowRight", startCtx)).toEqual({ col: "next", branch: "", index: 2 });
+    expect(moveStoryCursor({ col: "next", branch: "", index: 2 }, "ArrowLeft", startCtx)).toEqual({ col: "focus" });
     expect(moveStoryCursor({ col: "focus" }, "ArrowLeft", startCtx)).toEqual({ col: "start" });
 
-    expect(moveStoryCursor(null, "ArrowLeft", midCtx)).toEqual({ col: "prev", index: 1 });
-    expect(moveStoryCursor({ col: "prev", index: 1 }, "ArrowLeft", midCtx)).toEqual({ col: "prev", index: 1 });
-    expect(moveStoryCursor({ col: "prev", index: 1 }, "ArrowRight", midCtx)).toEqual({ col: "focus" });
-    expect(moveStoryCursor({ col: "focus" }, "ArrowRight", midCtx)).toEqual({ col: "next", index: 3 });
+    expect(moveStoryCursor(null, "ArrowLeft", midCtx)).toEqual({ col: "prev", branch: "", index: 1 });
+    expect(moveStoryCursor({ col: "prev", branch: "", index: 1 }, "ArrowLeft", midCtx)).toEqual({ col: "prev", branch: "", index: 1 });
+    expect(moveStoryCursor({ col: "prev", branch: "", index: 1 }, "ArrowRight", midCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "focus" }, "ArrowRight", midCtx)).toEqual({ col: "next", branch: "", index: 3 });
+  });
+
+  it("stacks joined source nodes, remove-join buttons, and the join branch button below prev in the left column", () => {
+    const withJoinBtn: StoryCursorContext = { ...joinedCtx, canJoin: true };
+    expect(moveStoryCursor({ col: "focus" }, "ArrowLeft", withJoinBtn)).toEqual({ col: "prev", branch: "", index: 1 });
+    expect(moveStoryCursor({ col: "prev", branch: "", index: 1 }, "ArrowDown", withJoinBtn)).toEqual({ col: "joinPrev", branch: "gold", index: 2 });
+    expect(moveStoryCursor({ col: "joinPrev", branch: "gold", index: 2 }, "ArrowDown", withJoinBtn)).toEqual({ col: "removeJoinPrev", branch: "gold", index: 2 });
+    expect(moveStoryCursor({ col: "removeJoinPrev", branch: "gold", index: 2 }, "ArrowDown", withJoinBtn)).toEqual({ col: "join" });
+    expect(moveStoryCursor({ col: "join" }, "ArrowDown", withJoinBtn)).toEqual({ col: "join" });
+    expect(moveStoryCursor({ col: "join" }, "ArrowUp", withJoinBtn)).toEqual({ col: "removeJoinPrev", branch: "gold", index: 2 });
+    expect(moveStoryCursor({ col: "removeJoinPrev", branch: "gold", index: 2 }, "ArrowUp", withJoinBtn)).toEqual({ col: "joinPrev", branch: "gold", index: 2 });
+    expect(moveStoryCursor({ col: "joinPrev", branch: "gold", index: 2 }, "ArrowRight", withJoinBtn)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "removeJoinPrev", branch: "gold", index: 2 }, "ArrowRight", withJoinBtn)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "join" }, "ArrowRight", withJoinBtn)).toEqual({ col: "focus" });
+  });
+
+  it("navigates right to a join target step and down to its remove-join button", () => {
+    expect(moveStoryCursor({ col: "focus" }, "ArrowRight", joinTargetCtx)).toEqual({ col: "next", branch: "", index: 3 });
+    expect(moveStoryCursor({ col: "next", branch: "", index: 3 }, "ArrowDown", joinTargetCtx)).toEqual({ col: "removeJoinNext" });
+    expect(moveStoryCursor({ col: "removeJoinNext" }, "ArrowUp", joinTargetCtx)).toEqual({ col: "next", branch: "", index: 3 });
+    expect(moveStoryCursor({ col: "removeJoinNext" }, "ArrowLeft", joinTargetCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "next", branch: "", index: 3 }, "ArrowLeft", joinTargetCtx)).toEqual({ col: "focus" });
+  });
+
+  it("moves into branch targets and remove-branch buttons at fork points", () => {
+    expect(moveStoryCursor(null, "ArrowRight", forkCtx)).toEqual({ col: "branch", branch: "gold" });
+    expect(moveStoryCursor({ col: "branch", branch: "gold" }, "ArrowDown", forkCtx)).toEqual({ col: "removeBranch", branch: "gold" });
+    expect(moveStoryCursor({ col: "removeBranch", branch: "gold" }, "ArrowDown", forkCtx)).toEqual({ col: "branch", branch: "silver" });
+    expect(moveStoryCursor({ col: "branch", branch: "silver" }, "ArrowDown", forkCtx)).toEqual({ col: "removeBranch", branch: "silver" });
+    expect(moveStoryCursor({ col: "removeBranch", branch: "silver" }, "ArrowDown", forkCtx)).toEqual({ col: "removeBranch", branch: "silver" });
+    expect(moveStoryCursor({ col: "removeBranch", branch: "silver" }, "ArrowUp", forkCtx)).toEqual({ col: "branch", branch: "silver" });
+    expect(moveStoryCursor({ col: "branch", branch: "silver" }, "ArrowUp", forkCtx)).toEqual({ col: "removeBranch", branch: "gold" });
+    expect(moveStoryCursor({ col: "removeBranch", branch: "gold" }, "ArrowLeft", forkCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "branch", branch: "gold" }, "ArrowLeft", forkCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "branch", branch: "gold" }, "ArrowRight", forkCtx)).toEqual({ col: "branch", branch: "gold" });
   });
 
   it("moves into and vertically across candidates, clamping at ends", () => {
@@ -243,7 +378,7 @@ describe("story graph cursor navigation", () => {
     expect(moveStoryCursor({ col: "candidate", slug: "c-two" }, "ArrowLeft", endWithCandidatesCtx)).toEqual({ col: "focus" });
   });
 
-  it("moves to the add step button when moving right at the end with no candidates", () => {
+  it("moves to the add step button at the end with no candidates and join button in the left column", () => {
     expect(moveStoryCursor(null, "ArrowRight", endNoCandidatesCtx)).toEqual({ col: "add" });
     expect(moveStoryCursor({ col: "add" }, "ArrowRight", endNoCandidatesCtx)).toEqual({ col: "add" });
     expect(moveStoryCursor({ col: "add" }, "ArrowLeft", endNoCandidatesCtx)).toEqual({ col: "focus" });
@@ -251,5 +386,23 @@ describe("story graph cursor navigation", () => {
     expect(moveStoryCursor(null, "ArrowRight", endAddingBusyCtx)).toEqual({ col: "focus" });
     expect(moveStoryCursor({ col: "focus" }, "ArrowUp", midCtx)).toEqual({ col: "focus" });
     expect(moveStoryCursor({ col: "focus" }, "ArrowDown", midCtx)).toEqual({ col: "focus" });
+    expect(moveStoryCursor({ col: "focus" }, "ArrowLeft", endJoinableCtx)).toEqual({ col: "prev", branch: "", index: 1 });
+    expect(moveStoryCursor({ col: "prev", branch: "", index: 1 }, "ArrowDown", endJoinableCtx)).toEqual({ col: "join" });
+    expect(moveStoryCursor({ col: "join" }, "ArrowRight", endJoinableCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "join" }, endNoCandidatesCtx)).toEqual({ col: "focus" });
+  });
+
+  it("moves down from next/candidates through branch targets to the create branch button", () => {
+    expect(moveStoryCursor({ col: "focus" }, "ArrowRight", nextBranchableCtx)).toEqual({ col: "next", branch: "", index: 2 });
+    expect(moveStoryCursor({ col: "next", branch: "", index: 2 }, "ArrowDown", nextBranchableCtx)).toEqual({ col: "branch", branch: "alt" });
+    expect(moveStoryCursor({ col: "branch", branch: "alt" }, "ArrowDown", nextBranchableCtx)).toEqual({ col: "removeBranch", branch: "alt" });
+    expect(moveStoryCursor({ col: "removeBranch", branch: "alt" }, "ArrowDown", nextBranchableCtx)).toEqual({ col: "createBranch" });
+    expect(moveStoryCursor({ col: "createBranch" }, "ArrowDown", nextBranchableCtx)).toEqual({ col: "createBranch" });
+    expect(moveStoryCursor({ col: "createBranch" }, "ArrowUp", nextBranchableCtx)).toEqual({ col: "removeBranch", branch: "alt" });
+    expect(moveStoryCursor({ col: "createBranch" }, "ArrowLeft", nextBranchableCtx)).toEqual({ col: "focus" });
+    expect(resolveStoryCursor({ col: "createBranch" }, startCtx)).toEqual({ col: "start" });
+
+    expect(moveStoryCursor({ col: "candidate", slug: "c-three" }, "ArrowDown", endWithCandidatesBranchableCtx)).toEqual({ col: "createBranch" });
+    expect(moveStoryCursor({ col: "createBranch" }, "ArrowUp", endWithCandidatesBranchableCtx)).toEqual({ col: "candidate", slug: "c-three" });
   });
 });

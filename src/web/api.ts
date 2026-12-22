@@ -96,14 +96,22 @@ export const api = {
     command<StorySummary>("add-story", input),
   changeStoryDescription: (input: { id: string; content: string }) =>
     command<StorySummary>("change-story-description", input),
-  addStep: (input: { storyId: string; artifactSlug: string; content?: string }) =>
+  addStep: (input: { storyId: string; artifactSlug: string; content?: string; branch?: string }) =>
     command<StoryStep>("add-step", input),
-  updateStep: (input: { storyId: string; step: number; content: string }) =>
+  updateStep: (input: { storyId: string; step: number; content: string; branch?: string }) =>
     command<StoryStep>("update-step", input),
-  removeStep: (input: { storyId: string; step: number }) =>
-    command<{ storyId: string; removedFrom: number; removedSteps: number[] }>("remove-step", input),
+  removeStep: (input: { storyId: string; step: number; branch?: string }) =>
+    command<{ storyId: string; branch: string; removedFrom: number; removedSteps: number[]; removedBranches: string[] }>("remove-step", input),
   removeStory: (input: { id: string }) =>
     command<{ id: string; deleted: boolean }>("remove-story", input),
+  addBranch: (input: { storyId: string; name: string; artifactSlug: string; content?: string; fromBranch?: string; fromStep: number }) =>
+    command<{ storyId: string; branch: { path: string; name: string }; step: StoryStep }>("add-branch", input),
+  removeBranch: (input: { storyId: string; branch: string }) =>
+    command<{ storyId: string; branch: string; removedBranches: string[] }>("remove-branch", input),
+  joinBranch: (input: { storyId: string; branch: string; step: number; fromBranch: string; fromStep: number }) =>
+    command<{ storyId: string; target: { branch: string; step: number }; source: { branch: string; step: number } }>("join-branch", input),
+  removeJoin: (input: { storyId: string; branch: string; step: number; fromBranch: string; fromStep: number }) =>
+    command<{ storyId: string; target: { branch: string; step: number }; source: { branch: string; step: number } }>("remove-join", input),
 };
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));

@@ -160,21 +160,56 @@ export interface StorySummary {
   category: string;
 }
 
-/** A single step in a story. */
+/** Points at one step file anywhere in the story. Branch `""` is the main path. */
+export interface StoryStepRef {
+  /** Branch path the referenced step lives in ("" = main path). */
+  branch: string;
+  /** 1-based step index within that branch (001 = step 1 of the branch). */
+  step: number;
+}
+
+/** One branch of a story. The main path is the branch with path "". */
+export interface StoryBranch {
+  /** Kebab-case folder names joined with "/"; "" is the main path. */
+  path: string;
+  /** Display name: frontmatter `name` of the branch index.md, else derived from the folder name. */
+  name: string;
+}
+
+/** A single step in a story, belonging to the main path or to a branch. */
 export interface StoryStep {
-  /** 1-based step number, matches the zero-padded file name (001 = step 1). */
+  /** 1-based step number within its branch, matches the zero-padded file name (001 = step 1). */
   index: number;
   /** Slug of the artifact referenced by this step. */
   artifactSlug: string;
   /** Markdown body of the step file (description of the artifact's role in this step). */
   content: string;
+  /** Branch path this step belongs to; "" is the main path. */
+  branch: string;
+  /**
+   * Set only on the first step of a branch: the step of the parent path the
+   * branch forks from. Null on main-path steps.
+   */
+  forkedFrom: StoryStepRef | null;
+  /** Branch paths of the branches that start (fork) at this step. May hold several. */
+  branchStarts: string[];
+  /**
+   * Set when this step joins into a step of another branch: the join target.
+   * The referenced step records this step in its `joinedBy` list.
+   */
+  joinsInto: StoryStepRef | null;
+  /** Steps of other branches that join into this step. */
+  joinedBy: StoryStepRef[];
 }
 
 /** Full story detail returned by get-story. */
 export interface StoryDetail extends StorySummary {
   /** Markdown body of index.md. */
   content: string;
+  /** All steps of the story, main path first, then branches in path order. */
   steps: StoryStep[];
+  /** All branches of the story, including the implicit main branch (path ""). */
+  branches: StoryBranch[];
 }
 
 /** Result of Rename Artifact Type. Paths are relative to the specs root. */

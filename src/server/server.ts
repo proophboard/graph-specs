@@ -26,6 +26,10 @@ import { changeStoryDescription } from "../core/change-story-description.js";
 import { addStep } from "../core/add-step.js";
 import { updateStep } from "../core/update-step.js";
 import { removeStep } from "../core/remove-step.js";
+import { addBranch } from "../core/add-branch.js";
+import { removeBranch } from "../core/remove-branch.js";
+import { joinBranch } from "../core/join-branch.js";
+import { removeJoin } from "../core/remove-join.js";
 import { removeStory } from "../core/remove-story.js";
 import { listStories } from "../core/list-stories.js";
 import { getStory } from "../core/get-story.js";
@@ -85,6 +89,10 @@ const COMMANDS: Record<string, { status: number; run: Runner }> = {
   "add-step": { status: 201, run: addStep },
   "update-step": { status: 200, run: updateStep },
   "remove-step": { status: 200, run: removeStep },
+  "add-branch": { status: 201, run: addBranch },
+  "remove-branch": { status: 200, run: removeBranch },
+  "join-branch": { status: 200, run: joinBranch },
+  "remove-join": { status: 200, run: removeJoin },
   "remove-story": { status: 200, run: removeStory },
 };
 
@@ -137,20 +145,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       if (pathname === "/api/tags") {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
         return sendJson(res, 200, await listTags(root));
-      }
-      if (pathname === "/api/stories" || pathname.startsWith("/api/stories/")) {
-        if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
-        try {
-          if (pathname === "/api/stories") {
-            return sendJson(res, 200, await listStories(storyIndex));
-          }
-          // id is <category>/<name> — everything after /api/stories/
-          const id = pathname.slice("/api/stories/".length);
-          return sendJson(res, 200, await getStory(storyIndex, { id }));
-        } catch (err) {
-          if (err instanceof CommandError) return sendJson(res, ERROR_STATUS[err.code], { error: err.message });
-          throw err;
-        }
       }
       if (pathname === "/api/stories" || pathname.startsWith("/api/stories/")) {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });

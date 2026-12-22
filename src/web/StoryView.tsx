@@ -14,8 +14,7 @@ import type { StoryDetail } from "../shared/types";
 import { api, errorMessage } from "./api";
 import { useData } from "./data";
 import { navigate } from "./route";
-import { StoryGraph, type StorySelection } from "./StoryGraph";
-import { StorySidebar } from "./StorySidebar";
+import { StoryGraph, type StorySelection } from "./StoryGraph";import { StorySidebar } from "./StorySidebar";
 import { NewArtifactDialog } from "./NewArtifactDialog";
 import { useSidebarResize } from "./useSidebarResize";
 import { MarkdownPanel, type MarkdownPanelHandle } from "./MarkdownPanel";
@@ -133,6 +132,11 @@ export function StoryView({ storyId }: Props) {
   const storyPanelRef = useRef<MarkdownPanelHandle>(null);
   const artifactPanelRef = useRef<MarkdownPanelHandle>(null);
 
+  // The branch whose path the user is currently following in the story graph.
+  // Steps of other branches stay reachable through the branch chips rendered
+  // at fork steps; switching the followed branch updates this state.
+  const [followedBranch, setFollowedBranch] = useState<string>("");
+
   useEffect(() => {
     let cancelled = false;
     // Only show the full-view loader when switching to a different story;
@@ -153,6 +157,7 @@ export function StoryView({ storyId }: Props) {
           loadedId.current = storyId;
           // Default to start selected; if steps exist the user can click a step.
           setSelection({ type: "start" });
+          setFollowedBranch("");
         }
         setLoading(false);
       })
@@ -179,8 +184,15 @@ export function StoryView({ storyId }: Props) {
   // Selection and shortcut callbacks must stay referentially stable: StoryGraph
   // keeps its row components memoized, and freshly-allocated arrows here would
   // defeat that memoization on every StoryView state update (e.g. after a step save).
-  const handleSelectStart = useCallback(() => setSelection({ type: "start" }), []);
-  const handleSelectStep = useCallback((index: number) => setSelection({ type: "step", index }), []);
+  const handleSelectStart = useCallback(() => {
+    setSelection({ type: "start" });
+    setFollowedBranch("");
+  }, []);
+  const handleSelectStep = useCallback((branch: string, index: number) => {
+    setSelection({ type: "step", branch, index });
+    // Navigating into a step of a branch follows that branch onward.
+    setFollowedBranch(branch);
+  }, []);
   const handleEditStoryDescription = useCallback(() => {
     storyPanelRef.current?.startEditing();
   }, []);
@@ -210,7 +222,7 @@ export function StoryView({ storyId }: Props) {
   // Determine which step's artifact to show when a step is selected.
   const selectedStep =
     selection.type === "step"
-      ? story.steps.find((s) => s.index === selection.index) ?? null
+      ? story.steps.find((s) => s.branch === selection.branch && s.index === selection.index) ?? null
       : null;
 
   return (
@@ -218,6 +230,7 @@ export function StoryView({ storyId }: Props) {
       <StoryGraph
         story={story}
         selection={selection}
+        followedBranch={followedBranch}
         onSelectStart={handleSelectStart}
         onSelectStep={handleSelectStep}
         onStoryChange={handleStoryChange}

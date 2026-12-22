@@ -23,6 +23,19 @@ import { addTag } from "../core/add-tag.js";
 import { updateTag } from "../core/update-tag.js";
 import { deleteTag } from "../core/delete-tag.js";
 import { listTags } from "../core/list-tags.js";
+import { listStories } from "../core/list-stories.js";
+import { getStory } from "../core/get-story.js";
+import { changeStoryDescription } from "../core/change-story-description.js";
+import { addBranch } from "../core/add-branch.js";
+import { removeBranch } from "../core/remove-branch.js";
+import { joinBranch } from "../core/join-branch.js";
+import { removeJoin } from "../core/remove-join.js";
+import { StoryIndex } from "../core/story-index.js";
+import { addStory } from "../core/add-story.js";
+import { addStep } from "../core/add-step.js";
+import { updateStep } from "../core/update-step.js";
+import { removeStep } from "../core/remove-step.js";
+import { removeStory } from "../core/remove-story.js";
 import { CommandError } from "../core/errors.js";
 
 const HELP = `graph-specs - organize markdown specs as a graph
@@ -72,6 +85,59 @@ READING
       Print one artifact as JSON with its full markdown content and all
       incoming/outgoing relationships. Use this to read an artifact before
       editing it.
+
+STORIES
+
+  Stories are organized as a main path plus named branches. The main path lives
+  in stories/<category>/<story>/steps/001.md…; each branch lives in
+  stories/<category>/<story>/branches/<branch>/ with the same structure
+  (index.md + steps/, plus a branches/ subfolder for sub-branches). Branch
+  names are unique across the whole story; step numbering restarts at 001
+  within each branch. Use --branch "" for the main path and --branch
+  <branch-path> for a branch ("a/b" addresses sub-branch b of branch a).
+
+  graph-specs list-stories
+      Print all stories as a JSON array.
+
+  graph-specs get-story <story-id>
+      Print one story as JSON with description, branches and all steps
+      (branch path, artifact slug, content, fork/join references).
+
+  graph-specs add-story --name <name> --category <category> [--content <markdown>]
+      Create a story. The id is <category-kebab>/<name-kebab>.
+
+  graph-specs change-story-description <story-id> --content <markdown>
+      Replace the story description body of index.md.
+
+  graph-specs remove-story <story-id>
+      Delete the whole story folder including all branches.
+
+  graph-specs add-step <story-id> --artifact <slug> [--branch <branch-path>] [--content <markdown>]
+      Append a step to the main path or the given branch.
+
+  graph-specs update-step <story-id> --step <n> [--branch <branch-path>] --content <markdown>
+      Replace the markdown body of a step, preserving its frontmatter refs.
+
+  graph-specs remove-step <story-id> --step <n> [--branch <branch-path>]
+      Remove the step and all following steps of that branch. Branches forking
+      off any removed step are removed as well; dangling join references are
+      cleaned from the remaining step files.
+
+  graph-specs add-branch <story-id> --name <branch-name> --artifact <slug> --from-step <n> [--from-branch <branch-path>] [--content <markdown>]
+      Create a branch forking at the given step of the parent path. The branch's
+      first step references the given artifact. The fork step records the branch
+      in its frontmatter; the branch's first step records the fork.
+
+  graph-specs remove-branch <story-id> --branch <branch-path>
+      Delete the branch folder including its steps and sub-branches, then clean
+      dangling fork/join references from the remaining step files.
+
+  graph-specs join-branch <story-id> --branch <branch-path> --step <n> --from-branch <branch-path> --from-step <n>
+      Join a source step (of --from-branch) into the target step (--step of
+      --branch). Both involved step files record the join in their frontmatter.
+
+  graph-specs remove-join <story-id> --branch <branch-path> --step <n> --from-branch <branch-path> --from-step <n>
+      Remove a previously recorded join between the two steps.
 
 WRITING
 
@@ -187,6 +253,19 @@ async function indexOf(cwd: string): Promise<ArtifactIndex> {
   return new ArtifactIndex(resolveSpecsRoot(cwd, config), 60_000);
 }
 
+/** Resolves the specs root from the config, throwing a helpful error when absent. */
+async function resolveSpecs(cwd: string): Promise<{ specsRoot: string }> {
+  const config = await loadConfig(cwd);
+  if (!config) throw new Error(`No ${CONFIG_FILE} found in ${cwd}. Run \`graph-specs init\` first.`);
+  return { specsRoot: resolveSpecsRoot(cwd, config) };
+}
+
+/** Short-lived story index for read commands. */
+async function storyIndexOf(cwd: string): Promise<StoryIndex> {
+  const { specsRoot } = await resolveSpecs(cwd);
+  return new StoryIndex(specsRoot, 60_000);
+}
+
 function printMove(r: MoveArtifactResult): void {
   console.log(`${r.dryRun ? "Would move" : "Moved"} artifact ${r.oldSlug} -> ${r.newSlug}`);
   for (const f of r.renamedFiles) console.log(`  rename ${f.from} -> ${f.to}`);
@@ -216,6 +295,14 @@ async function main(argv: string[]): Promise<number> {
       "no-preset": { type: "boolean" },
       effects: { type: "string", multiple: true },
       config: { type: "string", short: "c" },
+      // Story commands
+      description: { type: "string" },
+      step: { type: "string" },
+      branch: { type: "string" },
+      "from-branch": { type: "string" },
+      "from-step": { type: "string" },
+      artifact: { type: "string" },
+      slug: { type: "string" },
     },
   });
   const [command = "serve", ...args] = positionals;
@@ -374,6 +461,117 @@ async function main(argv: string[]): Promise<number> {
       const index = await indexOf(cwd);
       const r = await deleteTag(index.specsRoot, { name: args[0], dryRun: values["dry-run"] });
       console.log(r.deleted ? `Deleted tag config "${r.name}"` : `Tag config "${r.name}" can be deleted (dry run)`);
+      return 0;
+    }
+    case "list-stories": {
+      const index = await storyIndexOf(cwd);
+      const list = await listStories(index);
+      console.log(JSON.stringify(list.items, null, 2));
+      return 0;
+    }
+    case "get-story": {
+      const index = await storyIndexOf(cwd);
+      const detail = await getStory(index, { id: args[0] });
+      console.log(JSON.stringify(detail, null, 2));
+      return 0;
+    }
+    case "add-story": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const story = await addStory(specsRoot, {
+        name: values.name,
+        category: values.category,
+        content: values.content,
+      });
+      console.log(`Added story "${story.name}" (${story.id})`);
+      return 0;
+    }
+    case "change-story-description": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const story = await changeStoryDescription(specsRoot, { id: args[0], content: values.content });
+      console.log(`Changed description of story "${story.name}" (${story.id})`);
+      return 0;
+    }
+    case "remove-story": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await removeStory(specsRoot, { id: args[0] });
+      console.log(`Removed story "${r.id}"`);
+      return 0;
+    }
+    case "add-step": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const step = await addStep(specsRoot, {
+        storyId: args[0],
+        artifactSlug: values.artifact ?? values.slug,
+        content: values.content,
+        branch: values.branch ?? "",
+      });
+      console.log(`Added step ${step.index} (${step.artifactSlug}) to branch "${step.branch || "main"}"`);
+      return 0;
+    }
+    case "update-step": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const step = await updateStep(specsRoot, {
+        storyId: args[0],
+        step: values.step,
+        content: values.content,
+        branch: values.branch ?? "",
+      });
+      console.log(`Updated step ${step.index} of branch "${step.branch || "main"}"`);
+      return 0;
+    }
+    case "remove-step": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await removeStep(specsRoot, {
+        storyId: args[0],
+        step: values.step,
+        branch: values.branch ?? "",
+      });
+      console.log(`Removed steps ${r.removedSteps.join(", ")} from branch "${r.branch || "main"}"`);
+      for (const b of r.removedBranches) console.log(`  removed branch ${b}`);
+      return 0;
+    }
+    case "add-branch": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await addBranch(specsRoot, {
+        storyId: args[0],
+        name: values.name,
+        artifactSlug: values.artifact ?? values.slug,
+        content: values.content,
+        fromBranch: values["from-branch"] ?? "",
+        fromStep: values["from-step"],
+      });
+      console.log(`Added branch "${r.branch.name}" (${r.branch.path}) starting at ${r.step.artifactSlug}`);
+      return 0;
+    }
+    case "remove-branch": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await removeBranch(specsRoot, { storyId: args[0], branch: values.branch });
+      console.log(`Removed branch "${r.branch}"`);
+      for (const b of r.removedBranches) console.log(`  removed branch ${b}`);
+      return 0;
+    }
+    case "join-branch": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await joinBranch(specsRoot, {
+        storyId: args[0],
+        branch: values.branch ?? "",
+        step: values.step,
+        fromBranch: values["from-branch"] ?? "",
+        fromStep: values["from-step"],
+      });
+      console.log(`Joined branch step ${r.source.step} ("${r.source.branch || "main"}") into step ${r.target.step} ("${r.target.branch || "main"}")`);
+      return 0;
+    }
+    case "remove-join": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await removeJoin(specsRoot, {
+        storyId: args[0],
+        branch: values.branch ?? "",
+        step: values.step,
+        fromBranch: values["from-branch"] ?? "",
+        fromStep: values["from-step"],
+      });
+      console.log(`Removed join from branch step ${r.source.step} ("${r.source.branch || "main"}") into step ${r.target.step} ("${r.target.branch || "main"}")`);
       return 0;
     }
     case "help":
