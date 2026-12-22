@@ -118,6 +118,48 @@ const SECTIONS: Section[] = [
     ),
   },
   {
+    title: "Stories",
+    content: (
+      <>
+        <p>
+          A <strong>story</strong> traces a concrete path through your artifact graph — for example, a checkout flow
+          or an event sequence. Each story belongs to a <strong>category</strong>, has a Markdown{" "}
+          <strong>description</strong>, and consists of ordered <strong>steps</strong> that each reference an artifact
+          and describe its role in that step.
+        </p>
+        <ul className="cs-list">
+          <li>
+            <strong>Building a path</strong> — pick a starting artifact, then choose outgoing neighbors on the right
+            (or use <strong>+</strong> to pick any artifact) to append the next step. Click the focused step's
+            description or press <Kbd>Enter</Kbd> to edit it.
+          </li>
+          <li>
+            <strong>Branching</strong> — when a focused step's artifact has multiple outgoing targets, click{" "}
+            <strong>Create branch</strong> below the targets to fork a named sub-branch. Its first step links from the
+            fork point and shows the parent step on the left so you can navigate back.
+          </li>
+          <li>
+            <strong>Joining</strong> — click <strong>Join branch</strong> below the sources on a parent or main step
+            to connect the last step of another branch back into it. Joined sources appear on the left with their
+            branch and step label; use the <Kbd>X</Kbd> button or <strong>Remove join</strong> to disconnect them.
+          </li>
+          <li>
+            <strong>Navigation</strong> — move across sources, joined steps, the focused step, targets, branch starts,
+            and action buttons with <Kbd>←</Kbd> <Kbd>→</Kbd> <Kbd>↑</Kbd> <Kbd>↓</Kbd>. Press <Kbd>Enter</Kbd> to
+            open the highlighted step or action, and <Kbd>Ctrl+D</Kbd> / <Kbd>⌘D</Kbd> to edit the focused step's
+            artifact in the sidebar.
+          </li>
+          <li>
+            <strong>Renames &amp; deletions</strong> — renaming an artifact or artifact type updates matching step
+            references across all stories and branches automatically. If a referenced artifact is deleted, the step
+            stays visible as a <strong>Missing artifact</strong> warning with dashed edges so you can inspect or
+            remove it.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     title: "Keyboard shortcuts",
     content: (
       <>
