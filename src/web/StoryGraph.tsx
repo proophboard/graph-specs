@@ -896,6 +896,11 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
   const [joiningPick, setJoiningPick] = useState(false);
   const [addingBusy, setAddingBusy] = useState(false);
   const [cursor, setCursor] = useState<StoryCursor | null>(null);
+  // Step-description clipboard for Alt+C / Alt+V. Remembers the step it was
+  // copied from so pasting onto that very step can be refused.
+  const [stepClipboard, setStepClipboard] = useState<{ key: string; content: string } | null>(null);
+  const [confirmPaste, setConfirmPaste] = useState(false);
+  const [pendingPasteTarget, setPendingPasteTarget] = useState<StoryStep | null>(null);
 
   const focusRef = selection.type === "step" ? selection : null;
   const focusStep = focusRef ? focusRef.index : null;
@@ -1109,6 +1114,8 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
   activeBranchRef.current = activeBranch;
   const selectionTypeRef = useRef(selection.type);
   selectionTypeRef.current = selection.type;
+  const stepClipboardRef = useRef(stepClipboard);
+  stepClipboardRef.current = stepClipboard;
 
   // Ref into the focused step's inline description editor (Enter / Ctrl+D target).
   const focusDescRef = useRef<MarkdownDescriptionHandle>(null);
@@ -1139,7 +1146,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
   const currentStepRef = useRef(currentStep);
   currentStepRef.current = currentStep;
   const modalOpenRef = useRef(false);
-  modalOpenRef.current = pickingStart || pickingNext || creatingBranch || joiningPick || removeTarget !== null || removeBranchTarget !== null;
+  modalOpenRef.current = pickingStart || pickingNext || creatingBranch || joiningPick || removeTarget !== null || removeBranchTarget !== null || confirmPaste;
 
   // Reset keyboard cursor when switching stories or changing selection.
   useEffect(() => {
@@ -1455,6 +1462,54 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
         return;
       }
 
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === "c") {
+        // Alt+C — copy the focused step's description into the story clipboard.
+        e.preventDefault();
+        const step = currentStepRef.current;
+        if (!step) {
+          toast.error("No focused step to copy the description from.");
+          return;
+        }
+        if (step.content.trim() === "") {
+          toast.error("The focused step has no description to copy.");
+          return;
+        }
+        setStepClipboard({ key: `${storyRef.current.id}\u0000${step.branch}\u0000${step.index}`, content: step.content });
+        toast.success("Step description copied. Select another step and press Alt+V to paste it.");
+        return;
+      }
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === "v") {
+        // Alt+V — replace the selected step's description with the copied one.
+        e.preventDefault();
+        const clip = stepClipboardRef.current;
+        if (!clip) {
+          toast.error("No step description copied yet. Press Alt+C on a step with a description first.");
+          return;
+        }
+        const target =
+          cur.col === "focus"
+            ? currentStepRef.current
+            : (cur.col === "prev" || cur.col === "joinPrev" || cur.col === "next")
+              ? stepsRef.current.find((s) => s.branch === cur.branch && s.index === cur.index) ?? null
+              : null;
+        if (!target) {
+          toast.error("Select a step node to paste the copied description onto.");
+          return;
+        }
+        if (clip.key === `${storyRef.current.id}\u0000${target.branch}\u0000${target.index}`) {
+          toast.error("This is the step the description was copied from.");
+          return;
+        }
+        if (target.content.trim() !== "") {
+          setPendingPasteTarget(target);
+          setConfirmPaste(true);
+          return;
+        }
+        void handlePasteStepRef.current(target);
+        return;
+      }
+
       if ((e.key === "Delete" || e.key === "Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (cur.col === "focus" && currentStepRef.current) {
           e.preventDefault();
@@ -1518,6 +1573,46 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
   const handleStepSaved = useCallback((branch: string, stepIndex: number, content: string) => {
     const updatedSteps = stepsRef.current.map((s) => (s.branch === branch && s.index === stepIndex ? { ...s, content } : s));
     onStoryChangeRef.current({ ...storyRef.current, steps: updatedSteps });
+  }, []);
+
+  // ── Alt+C / Alt+V step-description clipboard ──────────────────────────────
+  // Alt+C stores the focused step's description; Alt+V replaces the selected
+  // step's description with it. The paste target is whichever step node the
+  // keyboard cursor points at (focused, prev/joined source, or next step).
+  // A non-empty target description asks for confirmation first.
+
+  const pasteBusyRef = useRef(false);
+
+  const handlePasteStep = useCallback(async (target: StoryStep) => {
+    const clip = stepClipboardRef.current;
+    if (!clip || pasteBusyRef.current) return;
+    pasteBusyRef.current = true;
+    try {
+      await api.updateStep({ storyId: storyRef.current.id, step: target.index, branch: target.branch, content: clip.content });
+      const updatedSteps = stepsRef.current.map((s) => (sameStep(s, target) ? { ...s, content: clip.content } : s));
+      onStoryChangeRef.current({ ...storyRef.current, steps: updatedSteps });
+      toast.success(`Replaced the description of step ${target.index}${target.branch ? ` of ${target.branch}` : ""}.`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      pasteBusyRef.current = false;
+    }
+  }, [toast]);
+
+  const handlePasteStepRef = useRef(handlePasteStep);
+  handlePasteStepRef.current = handlePasteStep;
+
+  const closePasteConfirm = useCallback(() => {
+    setConfirmPaste(false);
+    setPendingPasteTarget(null);
+  }, []);
+
+  const confirmPasteReplace = useCallback(() => {
+    setConfirmPaste(false);
+    setPendingPasteTarget((target) => {
+      if (target) void handlePasteStepRef.current(target);
+      return null;
+    });
   }, []);
 
   // Per-position remove/select callbacks, allocated once per rendered position
@@ -1942,6 +2037,19 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
         />
       )}
 
+      {confirmPaste && (
+        <ConfirmDialog
+          title="Replace step description"
+          confirmLabel="Replace"
+          onConfirm={confirmPasteReplace}
+          onClose={closePasteConfirm}
+        >
+          <p>
+            Replace the description of step {pendingPasteTarget?.index ?? "?"} of branch{" "}
+            &quot;{pendingPasteTarget?.branch || "main"}&quot; with the copied step description?
+          </p>
+        </ConfirmDialog>
+      )}
       {removeTarget !== null && (
         <ConfirmDialog
           title="Remove step"

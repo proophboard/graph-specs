@@ -138,6 +138,13 @@ const SECTIONS: Section[] = [
             { keys: ["Delete", "Backspace"], label: "Delete focused artifact" },
           ]}
         />
+        <p className="cs-shortcut-group-label">Stories</p>
+        <ShortcutTable
+          rows={[
+            { keys: ["Alt+C"], label: "Copy the focused step's description" },
+            { keys: ["Alt+V"], label: "Replace the selected step's description with the copied one" },
+          ]}
+        />
         <p className="cs-shortcut-group-label">Editor</p>
         <ShortcutTable
           rows={[
