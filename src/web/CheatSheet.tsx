@@ -149,6 +149,7 @@ const SECTIONS: Section[] = [
         <p className="cs-shortcut-group-label">General</p>
         <ShortcutTable
           rows={[
+            { keys: ["Ctrl+K", "⌘K"], label: "Open quick actions & search palette" },
             { keys: ["?"], label: "Open / close this cheat sheet" },
             { keys: ["Escape"], label: "Close this cheat sheet" },
           ]}

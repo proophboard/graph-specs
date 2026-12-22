@@ -1,4 +1,4 @@
-import type { ArtifactSummary } from "../shared/types";
+import type { ArtifactSummary, StorySummary } from "../shared/types";
 
 /**
  * Finds artifacts for a search query. All whitespace-separated terms must match (case-insensitive).
@@ -39,4 +39,28 @@ export function searchArtifacts(artifacts: ArtifactSummary[], query: string, lim
     .sort((a, b) => a.rank - b.rank) // stable
     .slice(0, limit)
     .map((r) => r.artifact);
+}
+
+/**
+ * Finds stories for a search query. All whitespace-separated terms must match (case-insensitive)
+ * against name, category and id. Names starting with the query come first, then containing it, then the rest.
+ */
+export function searchStories(stories: StorySummary[], query: string, limit = 12): StorySummary[] {
+  const q = query.trim().toLowerCase();
+  if (q === "") return [];
+  const terms = q.split(/\s+/);
+
+  const ranked: { story: StorySummary; rank: number }[] = [];
+  for (const story of stories) {
+    const name = story.name.toLowerCase();
+    const haystack = `${name} ${story.category.toLowerCase()} ${story.id.toLowerCase()}`;
+    if (!terms.every((t) => haystack.includes(t))) continue;
+
+    const rank = name.startsWith(q) ? 0 : name.includes(q) ? 1 : 2;
+    ranked.push({ story, rank });
+  }
+  return ranked
+    .sort((a, b) => a.rank - b.rank) // stable
+    .slice(0, limit)
+    .map((r) => r.story);
 }

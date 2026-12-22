@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { ArtifactSummary } from "../shared/types";
+import type { ArtifactSummary, StorySummary } from "../shared/types";
 import { buildGraph } from "./graph-model";
+import { addRecentItem, resolveRecentItems } from "./recent";
 import { parseHash, toHash } from "./route";
-import { searchArtifacts } from "./search";
+import { searchArtifacts, searchStories } from "./search";
 import { moveStoryCursor, resolveStoryCursor, type StoryCursorContext } from "./StoryGraph";
 
 const artifact = (slug: string, name: string, type: string, relationships: ArtifactSummary["relationships"] = [], tags: string[] = []) =>
   ({ slug, name, type, version: 1, file: `${slug}.v1.md`, relationships, tags }) satisfies ArtifactSummary;
+
+const story = (id: string, name: string, category: string) =>
+  ({ id, name, category }) satisfies StorySummary;
 
 describe("route", () => {
   it("parses and builds hashes", () => {
@@ -63,6 +67,86 @@ describe("searchArtifacts", () => {
     expect(searchArtifacts(all, "#hotspot").map((a) => a.slug)).toEqual([
       "event-order-placed",
       "entity-reorder",
+    ]);
+  });
+});
+
+describe("searchStories", () => {
+  const all = [
+    story("checkout/place-order", "Place Order", "Checkout"),
+    story("checkout/reorder", "Reorder", "Checkout"),
+    story("orders/order-placed", "Order Placed", "Orders"),
+    story("billing/pay-invoice", "Pay Invoice", "Billing"),
+  ];
+  it("ranks name prefix, then name contains, then category/id matches; requires all terms", () => {
+    expect(searchStories(all, "order").map((s) => s.id)).toEqual([
+      "orders/order-placed",
+      "checkout/place-order",
+      "checkout/reorder",
+    ]);
+    expect(searchStories(all, "checkout order").map((s) => s.id)).toEqual([
+      "checkout/place-order",
+      "checkout/reorder",
+    ]);
+    expect(searchStories(all, "billing").map((s) => s.id)).toEqual(["billing/pay-invoice"]);
+  });
+  it("is empty for an empty query and respects the limit", () => {
+    expect(searchStories(all, "   ")).toEqual([]);
+    expect(searchStories(all, "o", 2)).toHaveLength(2);
+  });
+});
+
+describe("recent items", () => {
+  it("prepends, deduplicates by kind and id, and caps the list", () => {
+    let list = addRecentItem([], { kind: "artifact", id: "entity-a" }, 3);
+    list = addRecentItem(list, { kind: "story", id: "flow/one" }, 3);
+    list = addRecentItem(list, { kind: "artifact", id: "entity-b" }, 3);
+    list = addRecentItem(list, { kind: "story", id: "flow/one" }, 3);
+    expect(list).toEqual([
+      { kind: "story", id: "flow/one" },
+      { kind: "artifact", id: "entity-b" },
+      { kind: "artifact", id: "entity-a" },
+    ]);
+    list = addRecentItem(list, { kind: "artifact", id: "entity-c" }, 3);
+    expect(list).toEqual([
+      { kind: "artifact", id: "entity-c" },
+      { kind: "story", id: "flow/one" },
+      { kind: "artifact", id: "entity-b" },
+    ]);
+  });
+
+  it("keeps distinct entries when an artifact and a story share the same id", () => {
+    const list = addRecentItem([{ kind: "artifact", id: "x" }], { kind: "story", id: "x" }, 5);
+    expect(list).toEqual([
+      { kind: "story", id: "x" },
+      { kind: "artifact", id: "x" },
+    ]);
+  });
+
+  it("resolves only existing artifacts and stories up to the display limit", () => {
+    const a1 = artifact("a1", "A1", "Entity");
+    const a2 = artifact("a2", "A2", "Entity");
+    const s1 = story("cat/s1", "S1", "Cat");
+    const bySlug = new Map([
+      ["a1", a1],
+      ["a2", a2],
+    ]);
+    const storiesById = new Map([["cat/s1", s1]]);
+    const resolved = resolveRecentItems(
+      [
+        { kind: "artifact", id: "deleted" },
+        { kind: "story", id: "cat/s1" },
+        { kind: "artifact", id: "a1" },
+        { kind: "story", id: "cat/missing" },
+        { kind: "artifact", id: "a2" },
+      ],
+      bySlug,
+      storiesById,
+      2,
+    );
+    expect(resolved).toEqual([
+      { kind: "story", story: s1 },
+      { kind: "artifact", artifact: a1 },
     ]);
   });
 });

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { HelpCircle, Laptop, Moon, Palette, Plus, Sun, X } from "lucide-react";
+import { Command, HelpCircle, Laptop, Moon, Palette, Plus, Sun, X } from "lucide-react";
 import { ArtifactSearch, type ArtifactSearchHandle } from "./ArtifactSearch";
 import { CheatSheet } from "./CheatSheet";
+import { CommandPalette, type QuickActionId } from "./CommandPalette";
 import { NewArtifactDialog } from "./NewArtifactDialog";
 import { useData } from "./data";
+import { recordRecent } from "./recent";
 import { navigate, useRoute } from "./route";
 import { useTheme, type ThemeChoice } from "./theme";
 import { NewTypeDialog } from "./TypesView";
@@ -90,18 +92,46 @@ function ViewActions({ onCreate, searchRef }: {
 }
 
 export function Topbar() {
+  const route = useRoute();
+  const { bySlug, stories, loaded } = useData();
   const { choice, setChoice } = useTheme();
   const [creating, setCreating] = useState<"artifact" | "type" | "tag" | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [showCheatSheet, setShowCheatSheet] = useState(false);
   const searchRef = useRef<ArtifactSearchHandle>(null);
   const { creating: storiesCreating, setCreating: setStoriesCreating } = useStoriesSearch();
 
   useEffect(() => {
+    if (!loaded || !route.id) return;
+    if (route.view === "artifacts" && bySlug.has(route.id)) {
+      recordRecent({ kind: "artifact", id: route.id });
+    } else if (route.view === "stories" && stories.some((s) => s.id === route.id)) {
+      recordRecent({ kind: "story", id: route.id });
+    }
+  }, [loaded, route, bySlug, stories]);
+
+  const handleQuickAction = (action: QuickActionId) => {
+    if (action === "story") setStoriesCreating(true);
+    else setCreating(action);
+  };
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const active = document.activeElement as HTMLElement | null;
+      if (active?.closest?.(".md-editor")) return;
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+        // Don't stack the command palette over another open modal dialog.
+        const openDialog = document.querySelector("dialog[open]");
+        if (openDialog && !openDialog.classList.contains("cmd-palette")) return;
+        e.preventDefault();
+        setShowCheatSheet(false);
+        setPaletteOpen((v) => !v);
+        return;
+      }
+
       const tag = active?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (active?.closest?.(".md-editor")) return;
 
       if (!(e.ctrlKey || e.metaKey) && e.key === "?") {
         e.preventDefault();
@@ -130,6 +160,18 @@ export function Topbar() {
           <ViewActions onCreate={setCreating} searchRef={searchRef} />
         </div>
         <nav className="top-menu" aria-label="Top menu">
+          <button
+            type="button"
+            className="btn ghost icon"
+            aria-label="Quick actions"
+            title="Quick actions (Ctrl+K)"
+            onClick={() => {
+              setShowCheatSheet(false);
+              setPaletteOpen(true);
+            }}
+          >
+            <Command size={19} aria-hidden />
+          </button>
           <MenuButton label="Theme settings" icon={<Palette size={20} aria-hidden />}>
             {(close) => (
               <>
@@ -159,6 +201,7 @@ export function Topbar() {
             <HelpCircle size={20} aria-hidden />
           </button>
         </nav>
+        {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} onAction={handleQuickAction} />}
         {creating === "artifact" && <NewArtifactDialog onClose={() => setCreating(null)} />}
         {creating === "type" && <NewTypeDialog onClose={() => setCreating(null)} />}
         {creating === "tag" && <NewTagDialog onClose={() => setCreating(null)} />}
