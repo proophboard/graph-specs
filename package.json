@@ -1,5 +1,5 @@
 {
-  "name": "@proophboard/pb-gdd",
+  "name": "pb-gdd",
   "version": "0.7.0",
   "description": "Organize markdown specs as a graph",
   "license": "MIT",
