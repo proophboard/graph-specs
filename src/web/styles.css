@@ -1473,8 +1473,11 @@ dialog p { margin: 0; line-height: 1.5; }
 .mdd-edit-btn {
   position: absolute; top: 4px; right: 4px;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s, background-color 0.15s;
   width: 22px; height: 22px;
+  background: hsl(var(--card) / 0.7);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 0 0 1px hsl(var(--border) / 0.5);
 }
 .mdd-root:hover .mdd-edit-btn,
 .mdd-edit-btn:focus-visible { opacity: 1; }
