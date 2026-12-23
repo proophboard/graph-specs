@@ -85,29 +85,6 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    title: "Tagging",
-    content: (
-      <>
-        <p>
-          Write <code>#HashtagName</code> anywhere in an artifact's Markdown body to tag it. Tags are plain words —
-          no configuration needed. Click any tag badge to search for all artifacts that share it.
-        </p>
-        <p>
-          Optionally configure a tag in the <em>Tags</em> view to give it a <strong>color</strong>, an{" "}
-          <strong>icon</strong>, and one or more <strong>visual effects</strong> that appear on the graph:
-        </p>
-        <ul className="cs-list">
-          <li><strong>Override color</strong> — replaces the node color with the tag's color.</li>
-          <li><strong>Pulse</strong> — node background pulses; useful for open issues.</li>
-          <li><strong>Dashed edges</strong> — incoming and outgoing edges become dashed.</li>
-          <li><strong>Animated edges</strong> — dashes march; signals work-in-progress.</li>
-          <li><strong>Dim</strong> — node fades to low opacity; suitable for deprecated artifacts.</li>
-          <li><strong>Outline only</strong> — node background becomes transparent; for placeholders.</li>
-        </ul>
-      </>
-    ),
-  },
-  {
     title: "Linking artifacts",
     content: (
       <>
@@ -140,6 +117,29 @@ const SECTIONS: Section[] = [
           <strong>incoming</strong> relationship with the linked artifact,
           and vice versa.
         </p>
+      </>
+    ),
+  },
+  {
+    title: "Tagging",
+    content: (
+      <>
+        <p>
+          Write <code>#HashtagName</code> anywhere in an artifact's Markdown body to tag it. Tags are plain words —
+          no configuration needed. Click any tag badge to search for all artifacts that share it.
+        </p>
+        <p>
+          Optionally configure a tag in the <em>Tags</em> view to give it a <strong>color</strong>, an{" "}
+          <strong>icon</strong>, and one or more <strong>visual effects</strong> that appear on the graph:
+        </p>
+        <ul className="cs-list">
+          <li><strong>Override color</strong> — replaces the node color with the tag's color.</li>
+          <li><strong>Pulse</strong> — node background pulses; useful for open issues.</li>
+          <li><strong>Dashed edges</strong> — incoming and outgoing edges become dashed.</li>
+          <li><strong>Animated edges</strong> — dashes march; signals work-in-progress.</li>
+          <li><strong>Dim</strong> — node fades to low opacity; suitable for deprecated artifacts.</li>
+          <li><strong>Outline only</strong> — node background becomes transparent; for placeholders.</li>
+        </ul>
       </>
     ),
   },
