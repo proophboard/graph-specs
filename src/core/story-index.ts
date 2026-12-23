@@ -174,6 +174,7 @@ export class StoryIndex {
       id: entry.id,
       name: entry.name,
       category: entry.category,
+      stepCount: steps.length,
       content: body,
       steps,
       branches,
@@ -337,7 +338,7 @@ function parseStructuredRefs(data: Record<string, unknown>): Pick<StepFileData, 
  * Counts all step files (matching STEP_FILE_RE) in the main path and every
  * branch of a story directory. Uses only readdir — no file content reads.
  */
-async function countStepsInDir(storyDir: string): Promise<number> {
+export async function countStepsInDir(storyDir: string): Promise<number> {
   let count = 0;
 
   const countInStepsDir = async (stepsDir: string): Promise<void> => {

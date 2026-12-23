@@ -1,9 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { StorySummary } from "../shared/types.js";
 import { CommandError } from "./errors.js";
 import { splitFrontmatter } from "./markdown.js";
 import { renderBody } from "./add-artifact.js";
 import { splitStoryId, storyDisplayCategory, storyIndexPath } from "./story-helpers.js";
+import { countStepsInDir } from "./story-index.js";
 
 export interface ChangeStoryDescriptionInput {
   id?: unknown;
@@ -49,5 +51,5 @@ export async function changeStoryDescription(
   const newText = frontmatter + renderBody(content);
   await writeFile(indexPath, newText, "utf8");
 
-  return { id, name, category: storyDisplayCategory(categoryKebab) };
+  return { id, name, category: storyDisplayCategory(categoryKebab), stepCount: await countStepsInDir(join(specsRoot, "stories", categoryKebab, nameKebab)) };
 }

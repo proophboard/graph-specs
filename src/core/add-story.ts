@@ -55,5 +55,6 @@ export async function addStory(specsRoot: string, input: AddStoryInput): Promise
     id,
     name: name.trim(),
     category: storyDisplayCategory(categoryKebab),
+    stepCount: 0,
   };
 }
