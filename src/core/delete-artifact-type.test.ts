@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addArtifact } from "./add-artifact.js";
@@ -13,7 +13,7 @@ const types = async () => (await readdir(join(root, "types"))).sort();
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
   await addArtifactType(root, { name: "Order Item", color: "blue-200", icon: "Box" });
-  await addArtifactType(root, { name: "Event", color: "orange-2", icon: "Zap" });
+  await addArtifactType(root, { name: "Event", color: "orange-200", icon: "Zap" });
 });
 afterEach(async () => {
   await rm(root, { recursive: true });
@@ -47,7 +47,8 @@ describe("deleteArtifactType", () => {
     await addArtifact(root, { name: "A", type: "Order Item" });
     await addArtifact(root, { name: "B", type: "Event" });
     // v2 of B was moved to another type by hand: v1 still refers to Event
-    await writeFile(join(root, "artifacts", "event-b.v2.md"), '---\nname: "B"\ntype: "Order Item"\nversion: 2\n---\n');
+    await mkdir(join(root, "artifacts", "event"), { recursive: true });
+    await writeFile(join(root, "artifacts", "event", "event-b.v2.md"), '---\nname: "B"\ntype: "Order Item"\nversion: 2\n---\n');
     expect((await deleteArtifactType(root, { name: "Event", dryRun: true })).artifacts).toEqual(["event-b"]);
     expect((await deleteArtifactType(root, { name: "Order Item", dryRun: true })).artifacts).toEqual(["event-b", "order-item-a"]);
   });

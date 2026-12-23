@@ -52,7 +52,7 @@ describe("initSpecs", () => {
       expect(JSON.parse(await readFile(join(dir, "pb.gdd.json"), "utf8"))).toEqual({
         specsRoot: "specs/",
       });
-      expect((await readdir(join(dir, "specs"))).sort()).toEqual(["artifacts", "stories", "types"]);
+      expect((await readdir(join(dir, "specs"))).sort()).toEqual(["artifacts", "stories", "tags", "types"]);
       expect(await loadConfig(dir)).toEqual({ specsRoot: "specs/" });
       await expect(initSpecs(dir)).rejects.toThrow(/already exists/);
     } finally {

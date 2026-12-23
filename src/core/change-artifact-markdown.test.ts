@@ -9,7 +9,7 @@ import { changeArtifactMarkdown } from "./change-artifact-markdown.js";
 import { getArtifact } from "./get-artifact.js";
 
 let root: string;
-const read = (f: string) => readFile(join(root, "artifacts", f), "utf8");
+const read = (f: string) => readFile(join(root, "artifacts", "entity", f), "utf8");
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "gs-"));
@@ -27,18 +27,18 @@ describe("changeArtifactMarkdown", () => {
     expect((await getArtifact(index, { slug: "entity-b" })).relationships).toEqual([]);
 
     const result = await changeArtifactMarkdown(root, { slug: "entity-a", content: '# New\n\n[b](/artifacts/entity-b "-> knows")\n\n' });
-    expect(result).toEqual({ name: "A", slug: "entity-a", type: "Entity", version: 1, file: "entity-a.v1.md" });
+    expect(result).toEqual({ name: "A", slug: "entity-a", type: "Entity", version: 1, file: "artifacts/entity/entity-a.v1.md" });
     expect(await read("entity-a.v1.md")).toBe(
       '---\nname: "A"\ntype: "Entity"\nversion: 1\n---\n\n# New\n\n[b](/artifacts/entity-b "-> knows")\n',
     );
     expect((await getArtifact(index, { slug: "entity-b" })).relationships).toEqual([
-      { direction: "incoming", label: "knows", slug: "entity-a", exists: true },
+      { direction: "incoming", label: "knows", slug: "entity-a", exists: true, definedBy: "entity-a" },
     ]);
     expect((await getArtifact(index, { slug: "entity-a" })).content).toBe('# New\n\n[b](/artifacts/entity-b "-> knows")\n');
   });
 
   it("is noticed by the cache even if size and mtime are unchanged (new inode)", async () => {
-    const path = join(root, "artifacts", "entity-a.v1.md");
+    const path = join(root, "artifacts", "entity", "entity-a.v1.md");
     const pinned = new Date("2026-01-01T00:00:00Z"); // whole second: no sub-millisecond precision to lose
     await changeArtifactMarkdown(root, { slug: "entity-a", content: '[b](/artifacts/entity-b "-> aa")' });
     await utimes(path, pinned, pinned);
@@ -51,12 +51,12 @@ describe("changeArtifactMarkdown", () => {
   });
 
   it("clears the body with an empty string and only touches the latest version", async () => {
-    await writeFile(join(root, "artifacts", "entity-a.v2.md"), '---\nname: "A"\ntype: "Entity"\nversion: 2\n---\n\nv2\n');
+    await writeFile(join(root, "artifacts", "entity", "entity-a.v2.md"), '---\nname: "A"\ntype: "Entity"\nversion: 2\n---\n\nv2\n');
     const v1 = await read("entity-a.v1.md");
     await changeArtifactMarkdown(root, { slug: "entity-a", content: "" });
     expect(await read("entity-a.v2.md")).toBe('---\nname: "A"\ntype: "Entity"\nversion: 2\n---\n');
     expect(await read("entity-a.v1.md")).toBe(v1);
-    expect((await readdir(join(root, "artifacts"))).some((f) => f.endsWith(".tmp"))).toBe(false);
+    expect((await readdir(join(root, "artifacts", "entity"))).some((f) => f.endsWith(".tmp"))).toBe(false);
   });
 
   it("rejects unknown artifacts and invalid input", async () => {
@@ -70,7 +70,7 @@ describe("changeArtifactMarkdown", () => {
 describe("changeArtifactMarkdown with currentVersion", () => {
   it("writes a new versioned file when currentVersion is higher than the latest existing version", async () => {
     const result = await changeArtifactMarkdown(root, { slug: "entity-a", content: "v2 body", currentVersion: "v2" });
-    expect(result).toMatchObject({ slug: "entity-a", version: 2, file: "entity-a.v2.md" });
+    expect(result).toMatchObject({ slug: "entity-a", version: 2, file: "artifacts/entity/entity-a.v2.md" });
 
     // New file has updated version in frontmatter and new body.
     expect(await read("entity-a.v2.md")).toBe(
@@ -82,14 +82,14 @@ describe("changeArtifactMarkdown with currentVersion", () => {
 
   it("overwrites the existing file when currentVersion matches the latest version", async () => {
     const result = await changeArtifactMarkdown(root, { slug: "entity-a", content: "overwritten", currentVersion: "v1" });
-    expect(result.file).toBe("entity-a.v1.md");
+    expect(result.file).toBe("artifacts/entity/entity-a.v1.md");
     expect(await read("entity-a.v1.md")).toContain("overwritten");
   });
 
   it("overwrites the currentVersion file when it already exists", async () => {
-    await writeFile(join(root, "artifacts", "entity-a.v2.md"), '---\nname: "A"\ntype: "Entity"\nversion: 2\n---\n\nold v2\n');
+    await writeFile(join(root, "artifacts", "entity", "entity-a.v2.md"), '---\nname: "A"\ntype: "Entity"\nversion: 2\n---\n\nold v2\n');
     const result = await changeArtifactMarkdown(root, { slug: "entity-a", content: "new v2 body", currentVersion: "v2" });
-    expect(result.file).toBe("entity-a.v2.md");
+    expect(result.file).toBe("artifacts/entity/entity-a.v2.md");
     expect(await read("entity-a.v2.md")).toContain("new v2 body");
     expect(await read("entity-a.v1.md")).toContain("old");
   });

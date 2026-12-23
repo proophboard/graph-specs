@@ -49,23 +49,32 @@ export function deleteArtifactType(specsRoot: string, input: DeleteArtifactTypeI
       throw err;
     }
 
-    let files: string[] = [];
-    try {
-      files = (await readdir(join(specsRoot, "artifacts"))).filter((f) => ARTIFACT_FILE_NAME.test(f));
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    }
     const users = new Set<string>();
-    for (let i = 0; i < files.length; i += BATCH) {
-      await Promise.all(
-        files.slice(i, i + BATCH).map(async (file) => {
-          const { data } = splitFrontmatter(await readFile(join(specsRoot, "artifacts", file), "utf8"));
-          if (typeof data.type === "string" && toKebabCase(data.type) === key) {
-            users.add(ARTIFACT_FILE_NAME.exec(file)![1]!);
-          }
-        }),
-      );
-    }
+    const checkDir = async (dir: string) => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+        throw err;
+      }
+      const tasks: Promise<void>[] = [];
+      for (const entry of entries) {
+        const fullPath = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          tasks.push(checkDir(fullPath));
+        } else if (ARTIFACT_FILE_NAME.test(entry.name)) {
+          tasks.push((async () => {
+            const { data } = splitFrontmatter(await readFile(fullPath, "utf8"));
+            if (typeof data.type === "string" && toKebabCase(data.type) === key) {
+              users.add(ARTIFACT_FILE_NAME.exec(entry.name)![1]!);
+            }
+          })());
+        }
+      }
+      await Promise.all(tasks);
+    };
+    await checkDir(join(specsRoot, "artifacts"));
 
     const artifacts = [...users].sort();
     const deletable = artifacts.length === 0;

@@ -22,16 +22,16 @@ describe("addArtifact", () => {
       slug: "entity-order-item",
       type: "Entity", // canonical name from the type file
       version: 1,
-      file: "entity-order-item.v1.md",
+      file: "artifacts/entity/entity-order-item.v1.md",
     });
-    expect(await readFile(join(root, "artifacts", "entity-order-item.v1.md"), "utf8")).toBe(
+    expect(await readFile(join(root, "artifacts", "entity", "entity-order-item.v1.md"), "utf8")).toBe(
       '---\nname: "Order Item"\ntype: "Entity"\nversion: 1\n---\n\n# Order Item\n\nSpecs.\n',
     );
   });
 
   it("works without content and escapes special characters in the name", async () => {
     await addArtifact(root, { name: 'Say "hi": #1', type: "Entity" });
-    expect(await readFile(join(root, "artifacts", "entity-say-hi-1.v1.md"), "utf8")).toBe(
+    expect(await readFile(join(root, "artifacts", "entity", "entity-say-hi-1.v1.md"), "utf8")).toBe(
       '---\nname: "Say \\"hi\\": #1"\ntype: "Entity"\nversion: 1\n---\n',
     );
   });
@@ -39,13 +39,14 @@ describe("addArtifact", () => {
   it("rejects an existing name or slug, in any version", async () => {
     await addArtifact(root, { name: "Order", type: "Entity" });
     await expect(addArtifact(root, { name: "order", type: "entity" })).rejects.toMatchObject({ code: "conflict" });
-    await writeFile(join(root, "artifacts", "entity-invoice.v3.md"), "x");
+    await mkdir(join(root, "artifacts", "entity"), { recursive: true });
+    await writeFile(join(root, "artifacts", "entity", "entity-invoice.v3.md"), "x");
     await expect(addArtifact(root, { name: "Invoice", type: "Entity" })).rejects.toMatchObject({ code: "conflict" });
-    expect((await readdir(join(root, "artifacts"))).sort()).toEqual(["entity-invoice.v3.md", "entity-order.v1.md"]);
+    expect((await readdir(join(root, "artifacts", "entity"))).sort()).toEqual(["entity-invoice.v3.md", "entity-order.v1.md"]);
   });
 
   it("allows the same name under a different type", async () => {
-    await addArtifactType(root, { name: "Event", color: "orange-2", icon: "Zap" });
+    await addArtifactType(root, { name: "Event", color: "orange-200", icon: "Zap" });
     await addArtifact(root, { name: "Order Placed", type: "Entity" });
     await expect(addArtifact(root, { name: "Order Placed", type: "Event" })).resolves.toMatchObject({
       slug: "event-order-placed",
@@ -92,16 +93,16 @@ describe("addArtifact with currentVersion", () => {
       name: "Order Item",
       slug: "entity-order-item",
       version: 2,
-      file: "entity-order-item.v2.md",
+      file: "artifacts/entity/entity-order-item.v2.md",
     });
-    const text = await readFile(join(root, "artifacts", "entity-order-item.v2.md"), "utf8");
+    const text = await readFile(join(root, "artifacts", "entity", "entity-order-item.v2.md"), "utf8");
     expect(text).toContain("version: 2");
     expect(text).toContain("# v2");
   });
 
   it("defaults to v1 when currentVersion is omitted", async () => {
     const result = await addArtifact(root, { name: "Widget", type: "entity" });
-    expect(result.file).toBe("entity-widget.v1.md");
+    expect(result.file).toBe("artifacts/entity/entity-widget.v1.md");
     expect(result.version).toBe(1);
   });
 

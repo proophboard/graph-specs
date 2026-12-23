@@ -80,80 +80,82 @@ describe("renameArtifact", () => {
       newSlug: "component-side-nav",
       name: "Side Nav",
       type: "Component",
-      renamedFiles: [{ from: "artifacts/component-sidebar.v1.md", to: "artifacts/component-side-nav.v1.md" }],
+      renamedFiles: [{ from: "artifacts/component/component-sidebar.v1.md", to: "artifacts/component/component-side-nav.v1.md" }],
       updatedFiles: [
-        "artifacts/component-side-nav.v1.md",
-        "artifacts/surface-overview-page.v1.md",
-        "artifacts/widget-todolist.v1.md",
+        "artifacts/component/component-side-nav.v1.md",
+        "artifacts/surface/surface-overview-page.v1.md",
+        "artifacts/widget/widget-todolist.v1.md",
         "stories/s.md",
       ],
       dryRun: false,
     });
-    expect(await ls("artifacts")).toEqual([
-      "component-side-nav.v1.md",
-      "surface-overview-page.v1.md",
-      "widget-todolist.v1.md",
-    ]);
-    expect(await read("artifacts/component-side-nav.v1.md")).toBe('---\nname: "Side Nav"\ntype: "Component"\nversion: 1\n---\n\n# Sidebar\n');
-    expect(await read("artifacts/surface-overview-page.v1.md")).toContain(
+    expect(await ls("artifacts/component")).toEqual(["component-side-nav.v1.md"]);
+    expect(await ls("artifacts/surface")).toEqual(["surface-overview-page.v1.md"]);
+    expect(await ls("artifacts/widget")).toEqual(["widget-todolist.v1.md"]);
+    expect(await read("artifacts/component/component-side-nav.v1.md")).toBe('---\nname: "Side Nav"\ntype: "Component"\nversion: 1\n---\n\n# Sidebar\n');
+    expect(await read("artifacts/surface/surface-overview-page.v1.md")).toContain(
       '[Side Nav](/artifacts/component-side-nav "-> contains") and [the nav](/artifacts/component-side-nav)',
     );
-    expect(await read("artifacts/widget-todolist.v1.md")).toContain('[Side Nav](/artifacts/component-side-nav "<- shown in")');
+    expect(await read("artifacts/widget/widget-todolist.v1.md")).toContain('[Side Nav](/artifacts/component-side-nav "<- shown in")');
     expect(await read("stories/s.md")).toBe("See [Side Nav](/artifacts/component-side-nav).\n");
 
     const index = new ArtifactIndex(root);
     const moved = await getArtifact(index, { slug: "component-side-nav" });
-    expect(moved.relationships.map((r) => `${r.direction}:${r.label}:${r.slug}:${r.exists}`)).toEqual([
+    expect(moved.relationships.map((r) => `${r.direction}:${r.label}:${r.slug}:${r.exists}`).sort()).toEqual([
       "incoming::surface-overview-page:true", // the untitled [the nav] link
       "incoming:contains:surface-overview-page:true",
       "outgoing:shown in:widget-todolist:true",
-    ]);
+    ].sort());
     await expect(getArtifact(index, { slug: "component-sidebar" })).rejects.toMatchObject({ code: "not-found" });
   });
 
   it("dryRun reports the plan and writes nothing", async () => {
-    const before = await read("artifacts/surface-overview-page.v1.md");
+    const before = await read("artifacts/surface/surface-overview-page.v1.md");
     const result = await renameArtifact(root, { slug: "component-sidebar", name: "Side Nav", dryRun: true });
     expect(result.dryRun).toBe(true);
     expect(result.updatedFiles).toHaveLength(4);
-    expect(await ls("artifacts")).toContain("component-sidebar.v1.md");
-    expect(await read("artifacts/surface-overview-page.v1.md")).toBe(before);
+    expect(await ls("artifacts/component")).toContain("component-sidebar.v1.md");
+    expect(await read("artifacts/surface/surface-overview-page.v1.md")).toBe(before);
   });
 
   it("a case-only rename keeps the slug and only updates the name", async () => {
     const result = await renameArtifact(root, { slug: "component-sidebar", name: "SIDEBAR" });
     expect(result).toMatchObject({ newSlug: "component-sidebar", renamedFiles: [] });
-    expect(await read("artifacts/component-sidebar.v1.md")).toContain('name: "SIDEBAR"');
-    expect(await read("artifacts/surface-overview-page.v1.md")).toContain("[SIDEBAR](/artifacts/component-sidebar");
+    expect(await read("artifacts/component/component-sidebar.v1.md")).toContain('name: "SIDEBAR"');
+    expect(await read("artifacts/surface/surface-overview-page.v1.md")).toContain("[SIDEBAR](/artifacts/component-sidebar");
   });
 
   it("renames all versions, updates their frontmatter, and leaves history of other artifacts alone", async () => {
-    await writeFile(join(root, "artifacts", "component-sidebar.v2.md"), '---\nname: "Sidebar"\ntype: "Component"\nversion: 2\n---\n\nv2\n');
+    await mkdir(join(root, "artifacts", "component"), { recursive: true });
+    await writeFile(join(root, "artifacts", "component", "component-sidebar.v2.md"), '---\nname: "Sidebar"\ntype: "Component"\nversion: 2\n---\n\nv2\n');
+    await mkdir(join(root, "artifacts", "surface"), { recursive: true });
     await writeFile(
-      join(root, "artifacts", "surface-overview-page.v2.md"),
+      join(root, "artifacts", "surface", "surface-overview-page.v2.md"),
       '---\nname: "Overview Page"\ntype: "Surface"\nversion: 2\n---\n\n[Sidebar](/artifacts/component-sidebar)\n',
     );
-    const v1 = await read("artifacts/surface-overview-page.v1.md"); // now history
+    const v1 = await read("artifacts/surface/surface-overview-page.v1.md"); // now history
     await renameArtifact(root, { slug: "component-sidebar", name: "Side Nav" });
-    expect(await ls("artifacts")).toEqual([
+    expect(await ls("artifacts/component")).toEqual([
       "component-side-nav.v1.md",
       "component-side-nav.v2.md",
+    ]);
+    expect(await ls("artifacts/surface")).toEqual([
       "surface-overview-page.v1.md",
       "surface-overview-page.v2.md",
-      "widget-todolist.v1.md",
     ]);
-    expect(await read("artifacts/component-side-nav.v2.md")).toBe('---\nname: "Side Nav"\ntype: "Component"\nversion: 2\n---\n\nv2\n');
-    expect(await read("artifacts/surface-overview-page.v1.md")).toBe(v1);
-    expect(await read("artifacts/surface-overview-page.v2.md")).toContain("[Side Nav](/artifacts/component-side-nav)");
+    expect(await read("artifacts/component/component-side-nav.v2.md")).toBe('---\nname: "Side Nav"\ntype: "Component"\nversion: 2\n---\n\nv2\n');
+    expect(await read("artifacts/surface/surface-overview-page.v1.md")).toBe(v1);
+    expect(await read("artifacts/surface/surface-overview-page.v2.md")).toContain("[Side Nav](/artifacts/component-side-nav)");
   });
 
   it("rewrites self links and ignores links in code", async () => {
+    await mkdir(join(root, "artifacts", "component"), { recursive: true });
     await writeFile(
-      join(root, "artifacts", "component-sidebar.v1.md"),
+      join(root, "artifacts", "component", "component-sidebar.v1.md"),
       '---\nname: "Sidebar"\ntype: "Component"\nversion: 1\n---\n\n[me](/artifacts/component-sidebar)\n`[Sidebar](/artifacts/component-sidebar)`\n',
     );
     await renameArtifact(root, { slug: "component-sidebar", name: "Nav" });
-    expect(await read("artifacts/component-nav.v1.md")).toContain("[me](/artifacts/component-nav)\n`[Sidebar](/artifacts/component-sidebar)`");
+    expect(await read("artifacts/component/component-nav.v1.md")).toContain("[me](/artifacts/component-nav)\n`[Sidebar](/artifacts/component-sidebar)`");
   });
 
   it("rejects conflicts, unknown artifacts, no-ops and bad input without changing anything", async () => {
@@ -165,7 +167,10 @@ describe("renameArtifact", () => {
     await expect(renameArtifact(root, { slug: "component-sidebar", name: "!!!" })).rejects.toMatchObject({ code: "validation" });
     await expect(renameArtifact(root, { slug: "component-sidebar", name: "X", type: "Widget" } as never)).rejects.toMatchObject({ code: "validation" });
     await expect(renameArtifact(root, { name: "X" })).rejects.toMatchObject({ code: "validation" });
-    expect([await ls("artifacts"), await read("stories/s.md")]).toEqual(snapshot);
+    expect([await ls("artifacts/component"), await read("stories/s.md")]).toEqual([
+      ["component-nav.v1.md", "component-sidebar.v1.md"],
+      snapshot[1]
+    ]);
   });
 });
 
@@ -175,9 +180,10 @@ describe("changeArtifactType", () => {
     await add("Page", "Surface", '[Sidebar](/artifacts/component-sidebar "-> contains")');
     const result = await changeArtifactType(root, { slug: "component-sidebar", type: "widget" });
     expect(result).toMatchObject({ newSlug: "widget-sidebar", type: "Widget", name: "Sidebar" });
-    expect(await read("artifacts/widget-sidebar.v1.md")).toContain('type: "Widget"');
-    expect(await read("artifacts/surface-page.v1.md")).toContain('[Sidebar](/artifacts/widget-sidebar "-> contains")');
-    expect(await ls("artifacts")).not.toContain("component-sidebar.v1.md");
+    expect(await read("artifacts/widget/widget-sidebar.v1.md")).toContain('type: "Widget"');
+    expect(await read("artifacts/surface/surface-page.v1.md")).toContain('[Sidebar](/artifacts/widget-sidebar "-> contains")');
+    expect(await ls("artifacts/widget")).toContain("widget-sidebar.v1.md");
+    expect(await ls("artifacts/component")).not.toContain("component-sidebar.v1.md");
   });
 
   it("rejects unknown type, same type and slug conflicts", async () => {
