@@ -1944,7 +1944,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                 step={joinNextStep}
                 branchLabel={branchLabelFor(joinNextStep.branch)}
               />
-            ) : candidates.length > 0 || canBranch ? (
+            ) : (candidates.length > 0 || canBranch) && !currentStep?.isFinish ? (
               <div className="story-candidates-header">
                 <span className="story-candidates-label">
                   {candidates.length > 0 ? "Choose next step" : "Next step"}
@@ -2059,17 +2059,6 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                     <GitBranch size={15} aria-hidden /> Create branch
                   </button>
                 )}
-                {currentStep && !currentStep.isFinish && (
-                  <button
-                    type="button"
-                    className="btn ghost story-finish-mark-btn"
-                    data-graph-cursor={effectiveCursor?.col === "markFinish" ? "true" : undefined}
-                    disabled={addingBusy}
-                    onClick={() => void handleMarkFinish()}
-                  >
-                    <Flag size={16} aria-hidden /> Finish story
-                  </button>
-                )}
                 {currentStep?.isFinish && (
                   <FinishNode
                     selected={selection.type === "finish"}
@@ -2110,17 +2099,6 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                     disabled={addingBusy}
                   >
                     <GitBranch size={15} aria-hidden /> Create branch
-                  </button>
-                )}
-                {currentStep && !currentStep.isFinish && (
-                  <button
-                    type="button"
-                    className="btn ghost story-finish-mark-btn"
-                    data-graph-cursor={effectiveCursor?.col === "markFinish" ? "true" : undefined}
-                    disabled={addingBusy}
-                    onClick={() => void handleMarkFinish()}
-                  >
-                    <Flag size={16} aria-hidden /> Finish story
                   </button>
                 )}
                 {currentStep?.isFinish && (
