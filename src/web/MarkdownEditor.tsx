@@ -20,6 +20,7 @@ export interface MarkdownEditorProps {
   replacement: { n: number; text: string };
   onChange: (text: string) => void;
   onSave: () => void;
+  onCancel?: () => void;
   /** Called when Ctrl+K is pressed — host opens the link insert dialog. */
   onLinkShortcut?: () => void;
 }
@@ -59,11 +60,11 @@ interface PopupState {
  *   wire up the ToC scroll-spy.
  */
 const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
-  function MarkdownEditor({ initialValue, line, replacement, onChange, onSave, onLinkShortcut }, ref) {
+  function MarkdownEditor({ initialValue, line, replacement, onChange, onSave, onCancel, onLinkShortcut }, ref) {
     const host = useRef<HTMLDivElement>(null);
     const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
-    const handlers = useRef({ onChange, onSave, onLinkShortcut });
-    handlers.current = { onChange, onSave, onLinkShortcut };
+    const handlers = useRef({ onChange, onSave, onCancel, onLinkShortcut });
+    handlers.current = { onChange, onSave, onCancel, onLinkShortcut };
     const { effective } = useTheme();
 
     const [popup, setPopup] = useState<PopupState | null>(null);
@@ -208,6 +209,15 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
               "| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n",
             );
             return;
+          }
+          // Escape — cancel.
+          if (e.keyCode === monaco.KeyCode.Escape && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+            if (handlers.current.onCancel) {
+              e.preventDefault();
+              e.browserEvent.preventDefault();
+              handlers.current.onCancel();
+              return;
+            }
           }
         }),
       );

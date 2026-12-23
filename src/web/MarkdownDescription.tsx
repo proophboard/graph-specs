@@ -630,6 +630,7 @@ export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, Mar
             replacement={replacement}
             onChange={() => undefined}
             onSave={() => void handleEditSave()}
+            onCancel={handleEditCancel}
             onLinkShortcut={() => setLinkDialogOpen(true)}
           />
         </Suspense>
@@ -672,7 +673,10 @@ export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, Mar
 
   return (
     <>
-      <div className={`mdd-root${className ? ` ${className}` : ""}`}>
+      <div
+        className={`mdd-root${className ? ` ${className}` : ""}`}
+        onDoubleClick={editable ? () => setEditing(true) : onDoubleClick}
+      >
         {content.trim() === "" ? (
           <p className="mdd-placeholder">
             {placeholder ?? (editable ? "Double-click to add a description…" : "")}

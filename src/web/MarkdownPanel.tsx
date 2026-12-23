@@ -790,6 +790,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
                   replacement={replacement}
                   onChange={onChange}
                   onSave={() => void finishEditing()}
+                  onCancel={() => setEditing(false)}
                   onLinkShortcut={() => setLinkDialogOpen(true)}
                 />
               </Suspense>
