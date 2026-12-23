@@ -2112,7 +2112,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
               </div>
             ) : (
               <div className="story-candidates">
-                {candidates.map(({ artifact, label }) => (
+                {!currentStep.isFinish && candidates.map(({ artifact, label }) => (
                   <CandidateNode
                     key={artifact.slug}
                     artifact={artifact}
@@ -2121,8 +2121,8 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                     cursor={effectiveCursor?.col === "candidate" && effectiveCursor.slug === artifact.slug}
                   />
                 ))}
-                {renderBranchTargets()}
-                {canBranch && (
+                {!currentStep.isFinish && renderBranchTargets()}
+                {!currentStep.isFinish && canBranch && (
                   <button
                     type="button"
                     className="btn ghost story-branch-btn"
