@@ -1573,7 +1573,8 @@ dialog p { margin: 0; line-height: 1.5; }
   color: hsl(var(--destructive));
 }
 .story-branch-btn {
-  align-self: flex-start;
+  align-self: stretch;
+  justify-content: center;
 }
 .story-join-btn {
   align-self: flex-end;

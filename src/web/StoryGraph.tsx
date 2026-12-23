@@ -724,7 +724,7 @@ const FinishNode = memo(function FinishNode({ selected, onSelect, cursor, onUnfi
 export type StorySelection =
   | { type: "start" }
   | { type: "step"; branch: string; index: number }
-  | { type: "finish" };
+  | { type: "finish"; branch: string; index: number };
 
 export interface StoryGraphProps {
   story: StoryDetail;
@@ -747,7 +747,7 @@ export interface StoryGraphProps {
   /** Called on Ctrl+D when a candidate node is cursor-selected. */
   onAddCandidateStep?: (slug: string) => void;
   /** Called when the user selects the finish flag node. */
-  onSelectFinish?: () => void;
+  onSelectFinish?: (branch: string, index: number) => void;
   /** Called when the user removes the finish flag (reopens the story). */
   onUnfinish?: () => void;
 }
@@ -787,10 +787,6 @@ export interface StoryCursorContext {
   canBranch: boolean;
   canAddStep: boolean;
   canJoin: boolean;
-  /** True when the focused step has isFinish set. */
-  isFinishStep: boolean;
-  /** True when the focused step has no next/join/candidates and isFinish is not yet set. */
-  canMarkFinish: boolean;
 }
 
 function leftColumnItems(ctx: StoryCursorContext): StoryCursor[] {
@@ -829,8 +825,8 @@ function rightColumnItems(ctx: StoryCursorContext): StoryCursor[] {
   if (!ctx.joinNextStep && !ctx.canBranch && ctx.candidateSlugs.length === 0 && ctx.branchStarts.length === 0 && ctx.canAddStep) {
     items.push({ col: "add" });
   }
-  if (ctx.isFinishStep) items.push({ col: "finish" });
   if (ctx.canMarkFinish) items.push({ col: "markFinish" });
+  if (ctx.isFinishStep) items.push({ col: "finish" });
   return items;
 }
 
@@ -904,6 +900,7 @@ export function resolveStoryCursor(cursor: StoryCursor | null, ctx: StoryCursorC
     }
   }
   if (ctx.selectionType === "start" && ctx.prevStep === null) return { col: "start" };
+  if (ctx.selectionType === "finish" && ctx.isFinishStep) return { col: "finish" };
   if (ctx.hasFocus) return { col: "focus" };
   return null;
 }
@@ -992,7 +989,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
   const [confirmPaste, setConfirmPaste] = useState(false);
   const [pendingPasteTarget, setPendingPasteTarget] = useState<StoryStep | null>(null);
 
-  const focusRef = selection.type === "step" ? selection : null;
+  const focusRef = (selection.type === "step" || selection.type === "finish") ? selection : null;
   const focusStep = focusRef ? focusRef.index : null;
   const focusBranch = focusRef ? focusRef.branch : null;
 
@@ -1226,10 +1223,10 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
       branchStarts,
       candidateSlugs: nextStep || joinNextStep ? [] : candidates.map((c) => c.slug),
       canBranch: canBranch && !addingBusy,
-      canAddStep: nextStep === null && joinNextStep === null && candidates.length === 0 && !addingBusy,
+      canAddStep: nextStep === null && joinNextStep === null && candidates.length === 0 && !addingBusy && !(currentStep?.isFinish ?? false),
       canJoin: joinableBranchSteps.length > 0 && !addingBusy,
       isFinishStep: (currentStep?.isFinish ?? false) && nextStep === null && joinNextStep === null,
-      canMarkFinish: !(currentStep?.isFinish ?? true) && nextStep === null && joinNextStep === null && currentStep !== null && !addingBusy,
+      canMarkFinish: !(currentStep?.isFinish ?? true) && currentStep !== null && !addingBusy,
     }),
     [selection.type, prevStep, joinedPrevSteps, currentStep, nextStep, joinNextStep, branchStarts, candidates, canBranch, addingBusy, joinableBranchSteps],
   );
@@ -1300,7 +1297,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
       const updated = await api.setStoryFinish({ storyId: storyRef.current.id, step: step.index, branch: step.branch, isFinish: true });
       const updatedSteps = stepsRef.current.map((s) => (s.branch === step.branch && s.index === step.index ? { ...s, isFinish: updated.isFinish } : s));
       onStoryChangeRef.current({ ...storyRef.current, steps: updatedSteps });
-      onSelectFinishRef.current?.();
+      onSelectFinishRef.current?.(step.branch, step.index);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -1567,7 +1564,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
             setJoiningPick(true);
             break;
           case "finish":
-            onSelectFinishRef.current?.();
+            onSelectFinishRef.current?.(currentStepRef.current!.branch, currentStepRef.current!.index);
             break;
           case "markFinish":
             void handleMarkFinishRef.current();
@@ -1653,7 +1650,10 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
       }
 
       if ((e.key === "Delete" || e.key === "Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (cur.col === "focus" && currentStepRef.current) {
+        if (cur.col === "finish") {
+          e.preventDefault();
+          void handleUnfinishRef.current();
+        } else if (cur.col === "focus" && currentStepRef.current) {
           e.preventDefault();
           setRemoveTarget(currentStepRef.current);
         } else if (cur.col === "prev" || cur.col === "next") {
@@ -2026,6 +2026,25 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                     <GitBranch size={15} aria-hidden /> Create branch
                   </button>
                 )}
+                {currentStep && !currentStep.isFinish && (
+                  <button
+                    type="button"
+                    className="btn ghost story-finish-mark-btn"
+                    data-graph-cursor={effectiveCursor?.col === "markFinish" ? "true" : undefined}
+                    disabled={addingBusy}
+                    onClick={() => void handleMarkFinish()}
+                  >
+                    <Flag size={16} aria-hidden /> Finish story
+                  </button>
+                )}
+                {currentStep?.isFinish && (
+                  <FinishNode
+                    selected={selection.type === "finish"}
+                    onSelect={() => onSelectFinish?.(currentStep.branch, currentStep.index)}
+                    cursor={effectiveCursor?.col === "finish"}
+                    onUnfinish={() => void handleUnfinish()}
+                  />
+                )}
               </div>
             ) : joinNextStep ? (
               <div className="story-next-stack">
@@ -2060,6 +2079,25 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                     <GitBranch size={15} aria-hidden /> Create branch
                   </button>
                 )}
+                {currentStep && !currentStep.isFinish && (
+                  <button
+                    type="button"
+                    className="btn ghost story-finish-mark-btn"
+                    data-graph-cursor={effectiveCursor?.col === "markFinish" ? "true" : undefined}
+                    disabled={addingBusy}
+                    onClick={() => void handleMarkFinish()}
+                  >
+                    <Flag size={16} aria-hidden /> Finish story
+                  </button>
+                )}
+                {currentStep?.isFinish && (
+                  <FinishNode
+                    selected={selection.type === "finish"}
+                    onSelect={() => onSelectFinish?.(currentStep.branch, currentStep.index)}
+                    cursor={effectiveCursor?.col === "finish"}
+                    onUnfinish={() => void handleUnfinish()}
+                  />
+                )}
               </div>
             ) : (
               <div className="story-candidates">
@@ -2083,6 +2121,25 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                   >
                     <GitBranch size={15} aria-hidden /> Create branch
                   </button>
+                )}
+                {(candidates.length > 0 || branchStarts.length > 0) && currentStep && !currentStep.isFinish && (
+                  <button
+                    type="button"
+                    className="btn ghost story-finish-mark-btn"
+                    data-graph-cursor={effectiveCursor?.col === "markFinish" ? "true" : undefined}
+                    disabled={addingBusy}
+                    onClick={() => void handleMarkFinish()}
+                  >
+                    <Flag size={16} aria-hidden /> Finish story
+                  </button>
+                )}
+                {(candidates.length > 0 || branchStarts.length > 0) && currentStep?.isFinish && (
+                  <FinishNode
+                    selected={selection.type === "finish"}
+                    onSelect={() => onSelectFinish?.(currentStep.branch, currentStep.index)}
+                    cursor={effectiveCursor?.col === "finish"}
+                    onUnfinish={() => void handleUnfinish()}
+                  />
                 )}
                 {!canBranch && candidates.length === 0 && branchStarts.length === 0 && (
                   <div className="story-no-candidates">
@@ -2113,7 +2170,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                     {currentStep?.isFinish && (
                       <FinishNode
                         selected={selection.type === "finish"}
-                        onSelect={() => onSelectFinish?.()}
+                        onSelect={() => onSelectFinish?.(currentStep.branch, currentStep.index)}
                         cursor={effectiveCursor?.col === "finish"}
                         onUnfinish={() => void handleUnfinish()}
                       />
