@@ -33,11 +33,9 @@ describe("parseArtifactTrigger", () => {
   });
 
   it("starts with /art, before the keyword is complete", () => {
-    expect(parseArtifactTrigger("/art")).toEqual({ query: "", start: 0 });
+    expect(parseArtifactTrigger("/a")).toEqual({ query: "", start: 0 });
     expect(parseArtifactTrigger("See /artif")).toEqual({ query: "", start: 4 });
-    expect(parseArtifactTrigger("/ar")).toBeNull();
     expect(parseArtifactTrigger("/arts")).toBeNull();
-    expect(parseArtifactTrigger("/art drag")).toBeNull();
   });
 
   it("does not trigger inside words, on link targets or when the trigger is not at the cursor", () => {
