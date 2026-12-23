@@ -1649,6 +1649,14 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
   const closeConfirm = useCallback(() => setRemoveTarget(null), []);
   const confirmRemove = useCallback(() => void handleRemoveConfirm(), [handleRemoveConfirm]);
 
+  const branchLabelFor = useCallback(
+    (branchPath: string) => {
+      if (branchPath === "") return "Main";
+      return branches.find((b) => b.path === branchPath)?.name || branchPath.split("/").pop() || branchPath;
+    },
+    [branches],
+  );
+
   if (steps.length === 0) {
     return (
       <>
@@ -1692,14 +1700,6 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
               s.forkedFrom.step >= removeTarget.index),
         ).length
       : 0;
-
-  const branchLabelFor = useCallback(
-    (branchPath: string) => {
-      if (branchPath === "") return "Main";
-      return branches.find((b) => b.path === branchPath)?.name || branchPath.split("/").pop() || branchPath;
-    },
-    [branches],
-  );
 
   const renderBranchTargets = () =>
     branchStarts.map((s) => {
