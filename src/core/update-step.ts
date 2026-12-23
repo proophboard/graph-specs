@@ -39,5 +39,6 @@ export async function updateStep(specsRoot: string, input: UpdateStepInput): Pro
     branchStarts: existing.branchStarts,
     joinsInto: existing.joinsInto,
     joinedBy: existing.joinedBy,
+    isFinish: existing.isFinish,
   };
 }

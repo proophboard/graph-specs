@@ -33,6 +33,7 @@ import { addBranch } from "../core/add-branch.js";
 import { removeBranch } from "../core/remove-branch.js";
 import { joinBranch } from "../core/join-branch.js";
 import { removeJoin } from "../core/remove-join.js";
+import { setStoryFinish } from "../core/set-story-finish.js";
 import { removeStory } from "../core/remove-story.js";
 import { listStories } from "../core/list-stories.js";
 import { getStory } from "../core/get-story.js";
@@ -98,6 +99,7 @@ const COMMANDS: Record<string, { status: number; run: Runner }> = {
   "remove-branch": { status: 200, run: removeBranch },
   "join-branch": { status: 200, run: joinBranch },
   "remove-join": { status: 200, run: removeJoin },
+  "set-story-finish": { status: 200, run: setStoryFinish },
   "remove-story": { status: 200, run: removeStory },
 };
 

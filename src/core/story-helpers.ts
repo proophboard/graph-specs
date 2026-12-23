@@ -153,6 +153,7 @@ export interface StepFileData {
   branchStarts: string[];
   joinsInto: StoryStepRef | null;
   joinedBy: StoryStepRef[];
+  isFinish: boolean;
 }
 
 /** Serializes a step file. Omitted/empty ref keys are left out of the frontmatter. */
@@ -162,6 +163,7 @@ export function renderStep(data: StepFileData): string {
   if (data.branchStarts.length > 0) lines.push(`branchStarts: ${JSON.stringify(data.branchStarts)}`);
   if (data.joinsInto) lines.push(`joinsInto: ${JSON.stringify(data.joinsInto)}`);
   if (data.joinedBy.length > 0) lines.push(`joinedBy: ${JSON.stringify(data.joinedBy)}`);
+  if (data.isFinish) lines.push(`isFinish: true`);
   return "---\n" + lines.join("\n") + "\n---\n" + renderBody(data.content);
 }
 
@@ -204,6 +206,7 @@ export async function readStepFile(absPath: string): Promise<StepFileData | null
     branchStarts: parseBranchList(data.branchStarts),
     joinsInto: parseStepRef(data.joinsInto),
     joinedBy: parseStepRefList(data.joinedBy),
+    isFinish: data.isFinish === true,
   };
 }
 
@@ -298,6 +301,7 @@ export async function scrubStoryRefs(storyDirAbs: string): Promise<{ branch: str
           branchStarts,
           joinsInto,
           joinedBy,
+          isFinish: data.isFinish,
         });
         rewritten.push({ branch: b.path, step: stepIndexFromFile(name) });
       }

@@ -122,6 +122,8 @@ export const api = {
     command<{ storyId: string; target: { branch: string; step: number }; source: { branch: string; step: number } }>("join-branch", input),
   removeJoin: (input: { storyId: string; branch: string; step: number; fromBranch: string; fromStep: number }) =>
     command<{ storyId: string; target: { branch: string; step: number }; source: { branch: string; step: number } }>("remove-join", input),
+  setStoryFinish: (input: { storyId: string; step: number; branch?: string; isFinish?: boolean }) =>
+    command<import("../shared/types.js").StoryStep>("set-story-finish", input),
 };
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));

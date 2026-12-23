@@ -33,6 +33,7 @@ import { addBranch } from "../core/add-branch.js";
 import { removeBranch } from "../core/remove-branch.js";
 import { joinBranch } from "../core/join-branch.js";
 import { removeJoin } from "../core/remove-join.js";
+import { setStoryFinish } from "../core/set-story-finish.js";
 import { StoryIndex } from "../core/story-index.js";
 import { addStory } from "../core/add-story.js";
 import { addStep } from "../core/add-step.js";
@@ -321,6 +322,7 @@ async function main(argv: string[]): Promise<number> {
       "from-step": { type: "string" },
       artifact: { type: "string" },
       slug: { type: "string" },
+      "is-finish": {type: "boolean"}
     },
   });
   const [command = "serve", ...args] = positionals;
@@ -590,6 +592,19 @@ async function main(argv: string[]): Promise<number> {
         fromStep: values["from-step"],
       });
       console.log(`Removed join from branch step ${r.source.step} ("${r.source.branch || "main"}") into step ${r.target.step} ("${r.target.branch || "main"}")`);
+      return 0;
+    }
+    case "set-story-finish": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const isFinish = values["is-finish"] !== undefined ? values["is-finish"] !== false : true;
+      const r = await setStoryFinish(specsRoot, {
+        storyId: args[0],
+        branch: values.branch ?? "",
+        step: values.step,
+        isFinish,
+      });
+      const state = r.isFinish ? "marked as finish" : "finish flag cleared";
+      console.log(`Step ${r.index} of branch "${r.branch || "main"}" ${state}`);
       return 0;
     }
     case "add-artifact-type-template": {

@@ -268,6 +268,7 @@ export async function readSteps(stepsDir: string): Promise<StoryStep[]> {
           branchStarts: [],
           joinsInto: null,
           joinedBy: [],
+          isFinish: false,
         });
         // Merge structured refs parsed from frontmatter onto the step.
         const structured = parseStructuredRefs(data);
@@ -276,6 +277,7 @@ export async function readSteps(stepsDir: string): Promise<StoryStep[]> {
         step.branchStarts = structured.branchStarts;
         step.joinsInto = structured.joinsInto;
         step.joinedBy = structured.joinedBy;
+        step.isFinish = data.isFinish === true;
       }
     } catch {
       /* skip unreadable step */

@@ -1714,6 +1714,64 @@ dialog p { margin: 0; line-height: 1.5; }
   color: hsl(var(--muted-foreground));
 }
 
+/* ── Finish node ──────────────────────────────────────────────────────────── */
+.story-finish-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.story-finish-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid hsl(var(--primary) / 0.4);
+  background: hsl(var(--primary) / 0.08);
+  color: hsl(var(--primary));
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.story-finish-btn:hover {
+  background: hsl(var(--primary) / 0.15);
+  border-color: hsl(var(--primary) / 0.7);
+  box-shadow: 0 0 0 4px hsl(var(--primary) / 0.1);
+}
+.story-finish-btn.selected {
+  background: hsl(var(--primary) / 0.18);
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 4px hsl(var(--primary) / 0.15);
+}
+.story-finish-btn[data-graph-cursor="true"] {
+  background: hsl(var(--primary) / 0.18);
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 5px hsl(var(--primary) / 0.18), 0 0 24px -4px hsl(var(--primary) / 0.4);
+}
+.story-finish-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+}
+.story-finish-mark-btn[data-graph-cursor="true"] {
+  outline: 2px solid hsl(var(--primary) / 0.6);
+  outline-offset: 2px;
+}
+.story-finish-reopen-btn {
+  margin-top: 2px;
+  font-size: 11px;
+  padding: 2px 8px;
+  color: hsl(var(--muted-foreground));
+  gap: 4px;
+}
+.story-finish-reopen-btn:hover {
+  color: hsl(var(--destructive));
+}
+
 /* ── StorySidebar ─────────────────────────────────────────────────────────── */
 .story-sidebar {
   border-left: 1px solid hsl(var(--border));

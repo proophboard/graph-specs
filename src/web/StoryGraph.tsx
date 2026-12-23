@@ -24,7 +24,7 @@
  */
 
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, GitBranch, GitMerge, Play, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Flag, GitBranch, GitMerge, Play, Plus, Trash2, X } from "lucide-react";
 import type { ArtifactSummary, StoryBranch, StoryDetail, StoryStep } from "../shared/types";
 import { api, errorMessage } from "./api";
 import { useData } from "./data";
@@ -410,6 +410,8 @@ interface EdgeLayerProps {
   branchNextSig: string;
   prevLabel: string;
   nextLabel: string;
+  /** When true, draws an edge from the focused step to the finish node. */
+  isFinish: boolean;
 }
 
 const EdgeLayer = memo(function EdgeLayer({
@@ -422,6 +424,7 @@ const EdgeLayer = memo(function EdgeLayer({
   branchNextSig,
   prevLabel,
   nextLabel,
+  isFinish,
 }: EdgeLayerProps) {
   const [edges, setEdges] = useState<EdgeShape[]>([]);
 
@@ -536,6 +539,31 @@ const EdgeLayer = memo(function EdgeLayer({
           ly: (fcy + ncy) / 2,
         });
       });
+
+      // Right edge to finish node.
+      if (isFinish) {
+        const finishEl = el.querySelector<HTMLElement>("[data-node='finish']");
+        if (finishEl) {
+          const nc = finishEl.getBoundingClientRect();
+          const ncy = nc.top + nc.height / 2 - box.top;
+          const sx = fcRight;
+          const ex = nc.left - box.left - 2;
+          const mid = (sx + ex) / 2;
+          out.push({
+            key: "finish",
+            d: `M ${sx} ${fcy} C ${mid} ${fcy}, ${mid} ${ncy}, ${ex} ${ncy}`,
+            from: focusColor,
+            to: "primary",
+            dangling: focusDangling,
+            x1: sx,
+            x2: ex,
+            label: "",
+            lx: mid,
+            ly: (fcy + ncy) / 2,
+          });
+        }
+      }
+
       setEdges(out);
     };
 
@@ -559,6 +587,7 @@ const EdgeLayer = memo(function EdgeLayer({
       "[data-node='join-prev']",
       "[data-node='next']",
       "[data-node='branch-next']",
+      "[data-node='finish']",
       ".story-candidate-node",
     ];
     for (const sel of nodeSelectors) {
@@ -568,7 +597,7 @@ const EdgeLayer = memo(function EdgeLayer({
       observer.disconnect();
       mutationObserver.disconnect();
     };
-  }, [graphEl, showStart, prevSlug, joinPrevSig, focusSlug, nextSlug, branchNextSig, prevLabel, nextLabel]);
+  }, [graphEl, showStart, prevSlug, joinPrevSig, focusSlug, nextSlug, branchNextSig, prevLabel, nextLabel, isFinish]);
 
   return (
     <>
@@ -650,11 +679,52 @@ const StartNode = memo(function StartNode({ selected, onSelect, cursor }: StartN
   );
 });
 
+// ── Finish node ───────────────────────────────────────────────────────────────
+
+interface FinishNodeProps {
+  selected: boolean;
+  onSelect: () => void;
+  /** Keyboard cursor highlight (data-graph-cursor), driven by the graph shortcuts. */
+  cursor?: boolean;
+  /** Called when the user removes the finish flag to reopen the story. */
+  onUnfinish?: () => void;
+}
+
+const FinishNode = memo(function FinishNode({ selected, onSelect, cursor, onUnfinish }: FinishNodeProps) {
+  return (
+    <div className={`story-finish-node${selected ? " selected" : ""}`}>
+      <button
+        type="button"
+        className={`story-finish-btn${selected ? " selected" : ""}`}
+        data-node="finish"
+        data-graph-cursor={cursor ? "true" : undefined}
+        onClick={onSelect}
+        aria-pressed={selected}
+        title="Story finish"
+      >
+        <Flag size={22} fill="currentColor" aria-hidden />
+      </button>
+      <span className="story-finish-label">Finish</span>
+      {selected && onUnfinish && (
+        <button
+          type="button"
+          className="btn ghost story-finish-reopen-btn"
+          onClick={onUnfinish}
+          title="Reopen story"
+        >
+          <Trash2 size={13} aria-hidden /> Reopen
+        </button>
+      )}
+    </div>
+  );
+});
+
 // ── Main StoryGraph component ─────────────────────────────────────────────────
 
 export type StorySelection =
   | { type: "start" }
-  | { type: "step"; branch: string; index: number };
+  | { type: "step"; branch: string; index: number }
+  | { type: "finish" };
 
 export interface StoryGraphProps {
   story: StoryDetail;
@@ -676,6 +746,10 @@ export interface StoryGraphProps {
   onEditStepArtifact?: () => void;
   /** Called on Ctrl+D when a candidate node is cursor-selected. */
   onAddCandidateStep?: (slug: string) => void;
+  /** Called when the user selects the finish flag node. */
+  onSelectFinish?: () => void;
+  /** Called when the user removes the finish flag (reopens the story). */
+  onUnfinish?: () => void;
 }
 
 /**
@@ -697,7 +771,9 @@ export type StoryCursor =
   | { col: "candidate"; slug: string }
   | { col: "createBranch" }
   | { col: "add" }
-  | { col: "join" };
+  | { col: "join" }
+  | { col: "finish" }
+  | { col: "markFinish" };
 
 export interface StoryCursorContext {
   selectionType: StorySelection["type"];
@@ -711,6 +787,10 @@ export interface StoryCursorContext {
   canBranch: boolean;
   canAddStep: boolean;
   canJoin: boolean;
+  /** True when the focused step has isFinish set. */
+  isFinishStep: boolean;
+  /** True when the focused step has no next/join/candidates and isFinish is not yet set. */
+  canMarkFinish: boolean;
 }
 
 function leftColumnItems(ctx: StoryCursorContext): StoryCursor[] {
@@ -749,6 +829,8 @@ function rightColumnItems(ctx: StoryCursorContext): StoryCursor[] {
   if (!ctx.joinNextStep && !ctx.canBranch && ctx.candidateSlugs.length === 0 && ctx.branchStarts.length === 0 && ctx.canAddStep) {
     items.push({ col: "add" });
   }
+  if (ctx.isFinishStep) items.push({ col: "finish" });
+  if (ctx.canMarkFinish) items.push({ col: "markFinish" });
   return items;
 }
 
@@ -813,6 +895,12 @@ export function resolveStoryCursor(cursor: StoryCursor | null, ctx: StoryCursorC
       case "join":
         if (ctx.canJoin) return cursor;
         break;
+      case "finish":
+        if (ctx.isFinishStep) return cursor;
+        break;
+      case "markFinish":
+        if (ctx.canMarkFinish) return cursor;
+        break;
     }
   }
   if (ctx.selectionType === "start" && ctx.prevStep === null) return { col: "start" };
@@ -840,7 +928,9 @@ export function moveStoryCursor(
       cur.col === "add" ||
       cur.col === "branch" ||
       cur.col === "removeBranch" ||
-      cur.col === "createBranch"
+      cur.col === "createBranch" ||
+      cur.col === "finish" ||
+      cur.col === "markFinish"
     ) {
       return ctx.hasFocus ? { col: "focus" } : cur;
     }
@@ -882,7 +972,7 @@ export function moveStoryCursor(
 
 // ── Main StoryGraph component ─────────────────────────────────────────────────
 
-export function StoryGraph({ story, selection, followedBranch, onSelectStart, onSelectStep, onStoryChange, onEditStoryDescription, onEditStepArtifact, onAddCandidateStep }: StoryGraphProps) {
+export function StoryGraph({ story, selection, followedBranch, onSelectStart, onSelectStep, onStoryChange, onEditStoryDescription, onEditStepArtifact, onAddCandidateStep, onSelectFinish, onUnfinish }: StoryGraphProps) {
   const { bySlug } = useData();
   const toast = useToast();
   const graphRef = useRef<HTMLDivElement>(null);
@@ -915,7 +1005,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
 
   const stepKey = (s: StoryStep) => `${s.branch}\u0002${s.index}`;
   const stepSig = (s: StoryStep) =>
-    `${s.index}\u0002${s.artifactSlug}\u0002${s.content}\u0002${s.forkedFrom ? `${s.forkedFrom.branch}:${s.forkedFrom.step}` : "-"}\u0002${s.branchStarts.join(",")}\u0002${s.joinsInto ? `${s.joinsInto.branch}:${s.joinsInto.step}` : "-"}\u0002${s.joinedBy.map((r) => `${r.branch}:${r.step}`).join(",")}`;
+    `${s.index}\u0002${s.artifactSlug}\u0002${s.content}\u0002${s.forkedFrom ? `${s.forkedFrom.branch}:${s.forkedFrom.step}` : "-"}\u0002${s.branchStarts.join(",")}\u0002${s.joinsInto ? `${s.joinsInto.branch}:${s.joinsInto.step}` : "-"}\u0002${s.joinedBy.map((r) => `${r.branch}:${r.step}`).join(",")}\u0002${s.isFinish ? "1" : "0"}`;
   const steps = useStableList(story.steps, stepKey, stepSig);
 
   const branchSig = useMemo(
@@ -1110,6 +1200,10 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
   onEditStepArtifactRef.current = onEditStepArtifact;
   const onAddCandidateStepRef = useRef(onAddCandidateStep);
   onAddCandidateStepRef.current = onAddCandidateStep;
+  const onSelectFinishRef = useRef(onSelectFinish);
+  onSelectFinishRef.current = onSelectFinish;
+  const onUnfinishRef = useRef(onUnfinish);
+  onUnfinishRef.current = onUnfinish;
   const activeBranchRef = useRef(activeBranch);
   activeBranchRef.current = activeBranch;
   const selectionTypeRef = useRef(selection.type);
@@ -1134,6 +1228,8 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
       canBranch: canBranch && !addingBusy,
       canAddStep: nextStep === null && joinNextStep === null && candidates.length === 0 && !addingBusy,
       canJoin: joinableBranchSteps.length > 0 && !addingBusy,
+      isFinishStep: (currentStep?.isFinish ?? false) && nextStep === null && joinNextStep === null,
+      canMarkFinish: !(currentStep?.isFinish ?? true) && nextStep === null && joinNextStep === null && currentStep !== null && !addingBusy,
     }),
     [selection.type, prevStep, joinedPrevSteps, currentStep, nextStep, joinNextStep, branchStarts, candidates, canBranch, addingBusy, joinableBranchSteps],
   );
@@ -1194,6 +1290,46 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
 
   const handleAddNextStepRef = useRef(handleAddNextStep);
   handleAddNextStepRef.current = handleAddNextStep;
+
+  // Mark the focused step as the finish of its branch.
+  const handleMarkFinish = useCallback(async () => {
+    const step = currentStepRef.current;
+    if (!step) return;
+    setAddingBusy(true);
+    try {
+      const updated = await api.setStoryFinish({ storyId: storyRef.current.id, step: step.index, branch: step.branch, isFinish: true });
+      const updatedSteps = stepsRef.current.map((s) => (s.branch === step.branch && s.index === step.index ? { ...s, isFinish: updated.isFinish } : s));
+      onStoryChangeRef.current({ ...storyRef.current, steps: updatedSteps });
+      onSelectFinishRef.current?.();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setAddingBusy(false);
+    }
+  }, [toast]);
+
+  const handleMarkFinishRef = useRef(handleMarkFinish);
+  handleMarkFinishRef.current = handleMarkFinish;
+
+  // Clear the finish flag on the focused step, reopening the story branch.
+  const handleUnfinish = useCallback(async () => {
+    const step = currentStepRef.current;
+    if (!step) return;
+    setAddingBusy(true);
+    try {
+      const updated = await api.setStoryFinish({ storyId: storyRef.current.id, step: step.index, branch: step.branch, isFinish: false });
+      const updatedSteps = stepsRef.current.map((s) => (s.branch === step.branch && s.index === step.index ? { ...s, isFinish: updated.isFinish } : s));
+      onStoryChangeRef.current({ ...storyRef.current, steps: updatedSteps });
+      onUnfinishRef.current?.();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setAddingBusy(false);
+    }
+  }, [toast]);
+
+  const handleUnfinishRef = useRef(handleUnfinish);
+  handleUnfinishRef.current = handleUnfinish;
 
   // Create a branch forking at the focused step with the given target slug.
   const handleCreateBranch = useCallback(async (slug: string, name: string) => {
@@ -1429,6 +1565,12 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
             break;
           case "join":
             setJoiningPick(true);
+            break;
+          case "finish":
+            onSelectFinishRef.current?.();
+            break;
+          case "markFinish":
+            void handleMarkFinishRef.current();
             break;
         }
         return;
@@ -1944,17 +2086,38 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
                 )}
                 {!canBranch && candidates.length === 0 && branchStarts.length === 0 && (
                   <div className="story-no-candidates">
-                    <span className="none">End of branch</span>
-                    <button
-                      ref={addStepBtnRef}
-                      type="button"
-                      className="btn ghost"
-                      data-graph-cursor={effectiveCursor?.col === "add" ? "true" : undefined}
-                      disabled={addingBusy}
-                      onClick={openNextPicker}
-                    >
-                      <Plus size={16} aria-hidden /> Add step
-                    </button>
+                    {!currentStep.isFinish && <span className="none">End of branch</span>}
+                    {!currentStep?.isFinish && (
+                      <>
+                        <button
+                          ref={addStepBtnRef}
+                          type="button"
+                          className="btn ghost"
+                          data-graph-cursor={effectiveCursor?.col === "add" ? "true" : undefined}
+                          disabled={addingBusy}
+                          onClick={openNextPicker}
+                        >
+                          <Plus size={16} aria-hidden /> Add step
+                        </button>
+                        <button
+                          type="button"
+                          className="btn ghost story-finish-mark-btn"
+                          data-graph-cursor={effectiveCursor?.col === "markFinish" ? "true" : undefined}
+                          disabled={addingBusy}
+                          onClick={() => void handleMarkFinish()}
+                        >
+                          <Flag size={16} aria-hidden /> Finish story
+                        </button>
+                      </>
+                    )}
+                    {currentStep?.isFinish && (
+                      <FinishNode
+                        selected={selection.type === "finish"}
+                        onSelect={() => onSelectFinish?.()}
+                        cursor={effectiveCursor?.col === "finish"}
+                        onUnfinish={() => void handleUnfinish()}
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -1993,6 +2156,7 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
             branchNextSig={branchNextSig}
             prevLabel={prevLabel}
             nextLabel={nextLabel}
+            isFinish={cursorCtx.isFinishStep}
           />
         )}
       </div>

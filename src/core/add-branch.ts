@@ -136,6 +136,7 @@ export async function addBranch(specsRoot: string, input: AddBranchInput): Promi
     branchStarts: [],
     joinsInto: null,
     joinedBy: [],
+    isFinish: false,
   });
 
   // Record the fork on the parent step file (append to branchStarts).
@@ -157,6 +158,7 @@ export async function addBranch(specsRoot: string, input: AddBranchInput): Promi
       branchStarts: [],
       joinsInto: null,
       joinedBy: [],
+      isFinish: false,
     },
   };
 }

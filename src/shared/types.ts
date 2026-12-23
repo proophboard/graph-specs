@@ -202,6 +202,8 @@ export interface StoryStep {
   joinsInto: StoryStepRef | null;
   /** Steps of other branches that join into this step. */
   joinedBy: StoryStepRef[];
+  /** True when this step is marked as the finish of its branch. */
+  isFinish: boolean;
 }
 
 /** Full story detail returned by get-story. */

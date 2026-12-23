@@ -34,6 +34,10 @@ export function splitFrontmatter(text: string): Frontmatter {
       }
     } else if (/^\d+$/.test(raw)) {
       value = Number(raw);
+    } else if (raw === "true") {
+      value = true;
+    } else if (raw === "false") {
+      value = false;
     } else if (/^'.*'$/.test(raw)) {
       value = raw.slice(1, -1);
     }

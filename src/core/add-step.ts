@@ -95,6 +95,7 @@ export async function addStep(specsRoot: string, input: AddStepInput): Promise<S
     branchStarts: [],
     joinsInto: null,
     joinedBy: [],
+    isFinish: false,
   });
 
   return {
@@ -106,5 +107,6 @@ export async function addStep(specsRoot: string, input: AddStepInput): Promise<S
     branchStarts: [],
     joinsInto: null,
     joinedBy: [],
+    isFinish: false,
   };
 }

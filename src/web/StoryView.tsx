@@ -220,6 +220,13 @@ export function StoryView({ storyId }: Props) {
     // Navigating into a step of a branch follows that branch onward.
     setFollowedBranch(branch);
   }, []);
+  const handleSelectFinish = useCallback(() => {
+    setSelection({ type: "finish" });
+  }, []);
+  const handleUnfinish = useCallback(() => {
+    // After clearing the finish flag the focused step is still selected; go back to it.
+    setSelection((prev) => (prev.type === "finish" ? { type: "start" } : prev));
+  }, []);
   const handleEditStoryDescription = useCallback(() => {
     storyPanelRef.current?.startEditing();
   }, []);
@@ -263,8 +270,10 @@ export function StoryView({ storyId }: Props) {
         onStoryChange={handleStoryChange}
         onEditStoryDescription={handleEditStoryDescription}
         onEditStepArtifact={handleEditStepArtifact}
+        onSelectFinish={handleSelectFinish}
+        onUnfinish={handleUnfinish}
       />
-      {selection.type === "start" && (
+      {(selection.type === "start" || selection.type === "finish") && (
         <StorySidebar
           story={story}
           onDescriptionChange={handleDescriptionChange}
