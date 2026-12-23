@@ -18,7 +18,17 @@
         "tags": ["Specs"],
         "responses": {
           "200": {
-            "description": "List of specs"
+            "description": "List of specs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpecSummary"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -39,7 +49,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Spec content"
+            "description": "Spec content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecDocument"
+                }
+              }
+            }
           },
           "404": {
             "description": "Spec not found"
@@ -53,7 +70,14 @@
         "tags": ["Artifact Types"],
         "responses": {
           "200": {
-            "description": "List of artifact types"
+            "description": "List of artifact types",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactTypeList"
+                }
+              }
+            }
           }
         }
       }
@@ -74,7 +98,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Artifact type template"
+            "description": "Artifact type template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactTypeTemplate"
+                }
+              }
+            }
           },
           "404": {
             "description": "Template not found"
@@ -88,7 +119,14 @@
         "tags": ["Tags"],
         "responses": {
           "200": {
-            "description": "List of tags"
+            "description": "List of tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagConfigList"
+                }
+              }
+            }
           }
         }
       }
@@ -99,7 +137,17 @@
         "tags": ["Stories"],
         "responses": {
           "200": {
-            "description": "List of stories"
+            "description": "List of stories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StorySummary"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -121,7 +169,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Story details"
+            "description": "Story details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryDetail"
+                }
+              }
+            }
           },
           "404": {
             "description": "Story not found"
@@ -145,7 +200,14 @@
         ],
         "responses": {
           "200": {
-            "description": "List of artifacts"
+            "description": "List of artifacts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactPage"
+                }
+              }
+            }
           }
         }
       }
@@ -166,7 +228,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Artifact details"
+            "description": "Artifact details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactSummary"
+                }
+              }
+            }
           },
           "404": {
             "description": "Artifact not found"
@@ -183,14 +252,37 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "type": { "type": "string" },
+                  "content": { "type": "string" },
+                  "currentVersion": { "type": "string" }
+                },
+                "required": ["name", "type"]
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Artifact created"
+            "description": "Artifact created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ArtifactMeta" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "file": { "type": "string" }
+                      },
+                      "required": ["file"]
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -210,14 +302,30 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/ArtifactType"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Artifact type created"
+            "description": "Artifact type created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ArtifactType" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "file": { "type": "string" }
+                      },
+                      "required": ["file"]
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -237,14 +345,37 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "color": { "type": "string" },
+                  "icon": { "type": "string" },
+                  "category": { "type": "string" }
+                },
+                "required": ["name"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Artifact type updated"
+            "description": "Artifact type updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ArtifactType" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "file": { "type": "string" }
+                      },
+                      "required": ["file"]
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -261,14 +392,27 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "slug": { "type": "string" },
+                  "newType": { "type": "string" },
+                  "dryRun": { "type": "boolean" }
+                },
+                "required": ["slug", "newType"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Artifact type changed"
+            "description": "Artifact type changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveArtifactResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -285,14 +429,27 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "oldName": { "type": "string" },
+                  "newName": { "type": "string" },
+                  "dryRun": { "type": "boolean" }
+                },
+                "required": ["oldName", "newName"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Artifact type renamed"
+            "description": "Artifact type renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenameArtifactTypeResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -309,14 +466,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "dryRun": { "type": "boolean" }
+                },
+                "required": ["name"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Artifact type deleted"
+            "description": "Artifact type deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteArtifactTypeResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -333,14 +502,27 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "oldSlug": { "type": "string" },
+                  "newName": { "type": "string" },
+                  "dryRun": { "type": "boolean" }
+                },
+                "required": ["oldSlug", "newName"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Artifact renamed"
+            "description": "Artifact renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveArtifactResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -357,14 +539,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "slug": { "type": "string" },
+                  "content": { "type": "string" }
+                },
+                "required": ["slug", "content"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Artifact markdown changed"
+            "description": "Artifact markdown changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slug": { "type": "string" },
+                    "file": { "type": "string" }
+                  },
+                  "required": ["slug", "file"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -381,14 +580,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "slug": { "type": "string" },
+                  "dryRun": { "type": "boolean" }
+                },
+                "required": ["slug"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Artifact deleted"
+            "description": "Artifact deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteArtifactResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -405,14 +616,30 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/TagConfig"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Tag created"
+            "description": "Tag created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/TagConfig" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "file": { "type": "string" }
+                      },
+                      "required": ["file"]
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -432,14 +659,40 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "color": { "type": "string" },
+                  "icon": { "type": "string" },
+                  "effects": {
+                    "type": "array",
+                    "items": { "$ref": "#/components/schemas/TagEffect" }
+                  }
+                },
+                "required": ["name"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Tag updated"
+            "description": "Tag updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/TagConfig" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "file": { "type": "string" }
+                      },
+                      "required": ["file"]
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -456,14 +709,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "dryRun": { "type": "boolean" }
+                },
+                "required": ["name"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Tag deleted"
+            "description": "Tag deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteTagResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -480,14 +745,21 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/ArtifactTypeTemplate"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Template added"
+            "description": "Template added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactTypeTemplateResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -504,14 +776,25 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "type": { "type": "string" }
+                },
+                "required": ["type"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Template deleted"
+            "description": "Template deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteArtifactTypeTemplateResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -528,14 +811,27 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "category": { "type": "string" },
+                  "content": { "type": "string" }
+                },
+                "required": ["name", "category"]
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Story created"
+            "description": "Story created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorySummary"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -555,14 +851,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "content": { "type": "string" }
+                },
+                "required": ["id", "content"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Story description changed"
+            "description": "Story description changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "file": { "type": "string" }
+                  },
+                  "required": ["id", "file"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -579,14 +892,34 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "storyId": { "type": "string" },
+                  "artifactSlug": { "type": "string" },
+                  "content": { "type": "string" },
+                  "branch": { "type": "string" },
+                  "afterIndex": { "type": "integer" }
+                },
+                "required": ["storyId", "artifactSlug", "content"]
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Step added"
+            "description": "Step added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "index": { "type": "integer" },
+                    "file": { "type": "string" }
+                  },
+                  "required": ["index", "file"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -603,14 +936,33 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "storyId": { "type": "string" },
+                  "branch": { "type": "string" },
+                  "index": { "type": "integer" },
+                  "artifactSlug": { "type": "string" },
+                  "content": { "type": "string" }
+                },
+                "required": ["storyId", "branch", "index"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Step updated"
+            "description": "Step updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": { "type": "string" }
+                  },
+                  "required": ["file"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -627,14 +979,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "storyId": { "type": "string" },
+                  "branch": { "type": "string" },
+                  "index": { "type": "integer" }
+                },
+                "required": ["storyId", "branch", "index"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Step removed"
+            "description": "Step removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "storyId": { "type": "string" }
+                  },
+                  "required": ["storyId"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -651,14 +1020,32 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "storyId": { "type": "string" },
+                  "name": { "type": "string" },
+                  "forkedFrom": { "$ref": "#/components/schemas/StoryStepRef" }
+                },
+                "required": ["storyId", "name", "forkedFrom"]
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Branch added"
+            "description": "Branch added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": { "type": "string" },
+                    "file": { "type": "string" }
+                  },
+                  "required": ["path", "file"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -675,14 +1062,30 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "storyId": { "type": "string" },
+                  "branch": { "type": "string" }
+                },
+                "required": ["storyId", "branch"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Branch removed"
+            "description": "Branch removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "storyId": { "type": "string" }
+                  },
+                  "required": ["storyId"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -699,14 +1102,31 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "storyId": { "type": "string" },
+                  "source": { "$ref": "#/components/schemas/StoryStepRef" },
+                  "target": { "$ref": "#/components/schemas/StoryStepRef" }
+                },
+                "required": ["storyId", "source", "target"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Branches joined"
+            "description": "Branches joined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": { "type": "string" }
+                  },
+                  "required": ["file"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -723,14 +1143,30 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "storyId": { "type": "string" },
+                  "source": { "$ref": "#/components/schemas/StoryStepRef" }
+                },
+                "required": ["storyId", "source"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Join removed"
+            "description": "Join removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": { "type": "string" }
+                  },
+                  "required": ["file"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -747,14 +1183,32 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "storyId": { "type": "string" },
+                  "branch": { "type": "string" },
+                  "index": { "type": "integer" },
+                  "isFinish": { "type": "boolean" }
+                },
+                "required": ["storyId", "branch", "index", "isFinish"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Story finish set"
+            "description": "Story finish set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": { "type": "string" }
+                  },
+                  "required": ["file"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -771,19 +1225,724 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" }
+                },
+                "required": ["id"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Story removed"
+            "description": "Story removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" }
+                  },
+                  "required": ["id"]
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
           }
         }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SpecSummary": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path relative to the specs root, always with forward slashes"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "SpecDocument": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SpecSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "content"
+            ]
+          }
+        ]
+      },
+      "ArtifactType": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "color",
+          "icon"
+        ]
+      },
+      "ArtifactTypeList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ArtifactType"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TagEffect": {
+        "type": "string",
+        "enum": [
+          "override-color",
+          "pulse",
+          "dashed-edges",
+          "animated-edges",
+          "dim",
+          "outline-only"
+        ]
+      },
+      "TagConfig": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagEffect"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "TagConfigList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/TagConfig"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ArtifactMeta": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "type",
+          "version"
+        ]
+      },
+      "Relationship": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "incoming",
+              "outgoing"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "definedBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction",
+          "label",
+          "slug",
+          "exists",
+          "definedBy"
+        ]
+      },
+      "ArtifactSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ArtifactMeta"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "relationships": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Relationship"
+                }
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "content": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "relationships",
+              "tags"
+            ]
+          }
+        ]
+      },
+      "ArtifactPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactSummary"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "StorySummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category"
+        ]
+      },
+      "StoryStepRef": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "step": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "branch",
+          "step"
+        ]
+      },
+      "StoryBranch": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "name"
+        ]
+      },
+      "StoryStep": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "artifactSlug": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "forkedFrom": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoryStepRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "branchStarts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "joinsInto": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoryStepRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "joinedBy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoryStepRef"
+            }
+          },
+          "isFinish": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "index",
+          "artifactSlug",
+          "content",
+          "branch",
+          "forkedFrom",
+          "branchStarts",
+          "joinsInto",
+          "joinedBy",
+          "isFinish"
+        ]
+      },
+      "StoryDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/StorySummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StoryStep"
+                }
+              },
+              "branches": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StoryBranch"
+                }
+              }
+            },
+            "required": [
+              "content",
+              "steps",
+              "branches"
+            ]
+          }
+        ]
+      },
+      "ArtifactTypeTemplate": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ]
+      },
+      "ArtifactTypeTemplateResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ArtifactTypeTemplate"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file"
+            ]
+          }
+        ]
+      },
+      "DeleteArtifactTypeTemplateResult": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "file",
+          "deleted"
+        ]
+      },
+      "MoveArtifactResult": {
+        "type": "object",
+        "properties": {
+          "oldSlug": {
+            "type": "string"
+          },
+          "newSlug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "renamedFiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            }
+          },
+          "updatedFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dryRun": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "oldSlug",
+          "newSlug",
+          "name",
+          "type",
+          "renamedFiles",
+          "updatedFiles",
+          "dryRun"
+        ]
+      },
+      "DeleteArtifactResult": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "deletable": {
+            "type": "boolean"
+          },
+          "deleted": {
+            "boolean": "boolean"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "relationships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Relationship"
+            }
+          },
+          "looseReferences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "slug",
+          "deletable",
+          "deleted",
+          "dryRun",
+          "files",
+          "relationships",
+          "looseReferences"
+        ]
+      },
+      "DeleteArtifactTypeResult": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "deletable": {
+            "type": "boolean"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "deletable",
+          "deleted",
+          "dryRun",
+          "artifacts"
+        ]
+      },
+      "RenameArtifactTypeResult": {
+        "type": "object",
+        "properties": {
+          "oldType": {
+            "type": "string"
+          },
+          "newType": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "typeFile": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "movedArtifacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "oldSlug": {
+                  "type": "string"
+                },
+                "newSlug": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "oldSlug",
+                "newSlug"
+              ]
+            }
+          },
+          "renamedFiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            }
+          },
+          "updatedFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dryRun": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "oldType",
+          "newType",
+          "name",
+          "typeFile",
+          "movedArtifacts",
+          "renamedFiles",
+          "updatedFiles",
+          "dryRun"
+        ]
+      },
+      "DeleteTagResult": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "dryRun": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "file",
+          "deleted",
+          "dryRun"
+        ]
       }
     }
   }
