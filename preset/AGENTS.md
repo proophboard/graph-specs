@@ -28,7 +28,7 @@ grep -r "#MyTag" specs/         # Find artifacts by tag
 You can still use the CLI to get a JSON-ready list of types:
 
 ```sh
-pb-gdd list-artifact-types
+npx pb-gdd list-artifact-types
 ```
 
 ### 2. Read a specific artifact
@@ -42,13 +42,13 @@ cat specs/artifacts/service/my-service.v1.md
 If you need to see the relationships (incoming/outgoing) as calculated by the engine, use:
 
 ```sh
-pb-gdd get-artifact <slug>
+npx pb-gdd get-artifact <slug>
 ```
 
 ### 3. Create an artifact
 
 ```sh
-pb-gdd add-artifact --name "Payment Service" --type "Service" --content "Handles payment processing."
+npx pb-gdd add-artifact --name "Payment Service" --type "Service" --content "Handles payment processing."
 ```
 
 The command prints the new slug. Use that slug in subsequent commands.
@@ -60,7 +60,7 @@ The command prints the new slug. Use that slug in subsequent commands.
 Links live in the markdown body. To create a relationship, update the content of the source artifact to include a standard Markdown link:
 
 ```sh
-pb-gdd change-artifact-markdown <slug> --content "Depends on [Database](/artifacts/database-slug)."
+npx pb-gdd change-artifact-markdown <slug> --content "Depends on [Database](/artifacts/database-slug)."
 ```
 
 Edge labels and direction:
@@ -94,7 +94,7 @@ A quick check: after creating or updating a link, run `get-artifact` on both end
 ### 5. Update content
 
 ```sh
-pb-gdd change-artifact-markdown <slug> --content "<full new markdown body>"
+npx pb-gdd change-artifact-markdown <slug> --content "<full new markdown body>"
 ```
 
 The frontmatter (name, type, slug, version) is always preserved.
@@ -102,8 +102,8 @@ The frontmatter (name, type, slug, version) is always preserved.
 ### 6. Rename or retype
 
 ```sh
-pb-gdd rename-artifact <slug> --name "New Name"
-pb-gdd change-artifact-type <slug> --type "NewType"
+npx pb-gdd rename-artifact <slug> --name "New Name"
+npx pb-gdd change-artifact-type <slug> --type "NewType"
 ```
 
 Both commands update all links in the graph automatically. Use `--dry-run` to preview before committing.
@@ -111,7 +111,7 @@ Both commands update all links in the graph automatically. Use `--dry-run` to pr
 ### 7. Delete
 
 ```sh
-pb-gdd delete-artifact <slug>
+npx pb-gdd delete-artifact <slug>
 ```
 
 Fails if the artifact still has external relationships. Remove or rewrite those links first. Use `--dry-run` to check.
@@ -122,7 +122,7 @@ A type can have an optional template — a markdown scaffold pre-filled into new
 
 ```sh
 # See if a type has a template (via CLI)
-pb-gdd get-artifact-type-template "Read Model"
+npx pb-gdd get-artifact-type-template "Read Model"
 
 # Or just check the type file
 cat specs/types/ReadModel.json
@@ -131,7 +131,7 @@ cat specs/types/ReadModel.json
 To set or replace the template, use the CLI:
 
 ```sh
-pb-gdd add-artifact-type-template "Read Model" --content "## Projection Cases
+npx pb-gdd add-artifact-type-template "Read Model" --content "## Projection Cases
 
 %%optional%%
 ### %% Event name %%
@@ -147,7 +147,7 @@ pb-gdd add-artifact-type-template "Read Model" --content "## Projection Cases
 "
 
 # Remove the template
-pb-gdd delete-artifact-type-template "Read Model"
+npx pb-gdd delete-artifact-type-template "Read Model"
 ```
 
 **What templates do for you:**
@@ -169,12 +169,75 @@ Tags are plain `#Hashtag` words in a markdown body — no config needed to use t
 
 ```sh
 ls specs/tags/
-pb-gdd add-tag --name HotSpot --color red-500 --icon AlertCircle --effects pulse --effects override-color
-pb-gdd update-tag --name HotSpot --color orange-400
-pb-gdd delete-tag HotSpot
+npx pb-gdd add-tag --name HotSpot --color red-500 --icon AlertCircle --effects pulse --effects override-color
+npx pb-gdd update-tag --name HotSpot --color orange-400
+npx pb-gdd delete-tag HotSpot
 ```
 
 Tag names must start with a letter or underscore and contain only letters, digits, and underscores — matching the `#Hashtag` word in markdown.
+
+### 10. Working with Stories
+
+Stories describe well-scoped scenarios (e.g., "Place Order"). They are not intended to capture every system variation but rather to focus on specific business and/or UI logic flows.
+
+**Structure & Reading:**
+Stories are stored in `specs/stories/<category>/<story-name>/`.
+- `index.md`: Story metadata and general description.
+- `steps/`: Sequentially numbered markdown files (e.g., `001.md`).
+- `branches/`: Nested stories representing parallel flows.
+
+Orient yourself using the filesystem:
+```sh
+ls -R specs/stories/
+cat specs/stories/checkout/place-order/index.md
+cat specs/stories/checkout/place-order/steps/001.md
+```
+
+**Creating a Story & Steps:**
+Always use the CLI to ensure consistency.
+
+```sh
+# 1. Create the story
+npx pb-gdd add-story --name "Place Order" --category "Checkout"
+
+# 2. Add steps
+npx pb-gdd add-step "checkout/place-order" --artifact "surface-cart" --content "User is in the cart."
+npx pb-gdd add-step "checkout/place-order" --artifact "command-submit" --content "User submits the order."
+
+# 3. Mark the final step
+npx pb-gdd set-story-finish "checkout/place-order" --step 3
+```
+
+**Writing Step Content:**
+Each step should explicitly describe what happens and how data changes.
+- Use **YAML code blocks** for example data.
+- **Readable IDs:** Use meaningful identifiers like `ord-001`, `prd-001`, `usr-003` instead of UUIDs.
+- **Relevance:** Only include data relevant to the current step. Don't carry unnecessary fields (like titles or descriptions) through the whole story.
+
+Example `001.md`:
+```markdown
+---
+artifactSlug: surface-cart
+---
+User has items in their cart:
+```yaml
+- items:
+  - prd-001: { qty: 2 }
+```
+```
+
+**Branching & Joining:**
+Branching is used for parallel flows that happen alongside the main story. Branches can be nested but should be kept simple.
+
+```sh
+# Create a branch forking from step 2 of the main path
+pb-gdd add-branch "checkout/place-order" --name "Inventory Check" --artifact "service-inventory" --from-step 2
+
+# Join a branch back into another path
+pb-gdd join-branch "checkout/place-order" --branch "" --step 4 --from-branch "inventory-check" --from-step 2
+```
+
+Use multiple stories of the same category for different variations of a scenario instead of building one overly complex story with many branches.
 
 ## Pagination
 
@@ -198,5 +261,5 @@ Pass `--all` to have the CLI iterate all pages for you.
 ## Full command reference
 
 ```sh
-pb-gdd --help
+npx pb-gdd --help
 ```
