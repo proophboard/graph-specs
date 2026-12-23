@@ -169,6 +169,83 @@ const AUTOSAVE_MS = 800;
 const norm = (text: string) => text.replace(/\s+$/, "");
 const ARTIFACT_HREF = /^\/artifacts\/([^/?#\s]+)$/;
 
+// ── Remark plugin: mute %% placeholder %% tokens in text nodes ───────────────
+// Identical approach to MarkdownDescription: emits raw HTML <span data-pb-placeholder>
+// nodes that rehype-raw parses, then the span component below styles them.
+
+const DELIM_MP = "%%";
+
+function escapeHtmlMp(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+interface MdNodeMp { type: string; value?: string; children?: MdNodeMp[] }
+
+function reconstructMp(node: MdNodeMp): string {
+  if (node.type === "text") return node.value ?? "";
+  if (node.type === "inlineCode") return "`" + (node.value ?? "") + "`";
+  if (node.value) return node.value;
+  if (node.children) return node.children.map(reconstructMp).join("");
+  return "";
+}
+
+function makePlaceholderMp(instruction: string): MdNodeMp {
+  const inner = instruction.trim();
+  if (/^(optional|endoptional)\b/i.test(inner)) return { type: "html", value: "" };
+  return { type: "html", value: `<span data-pb-placeholder>${escapeHtmlMp(inner)}</span>` };
+}
+
+function remarkTemplatePlaceholders() {
+  return (tree: MdNodeMp) => {
+    const visit = (node: MdNodeMp) => {
+      if (!node.children) return;
+      const children = node.children;
+      const next: MdNodeMp[] = [];
+      let open = false;
+      let acc = "";
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i]!;
+        if (!open) {
+          if (child.type === "text" && child.value && child.value.includes(DELIM_MP)) {
+            const parts = child.value.split(DELIM_MP);
+            for (let p = 0; p < parts.length; p++) {
+              if (p % 2 === 0) { if (parts[p]) next.push({ type: "text", value: parts[p] }); }
+              else if (p === parts.length - 1) { open = true; acc = parts[p]!; }
+              else next.push(makePlaceholderMp(parts[p]!));
+            }
+          } else {
+            if (child.children) visit(child);
+            next.push(child);
+          }
+        } else {
+          if (child.type === "text" && child.value && child.value.includes(DELIM_MP)) {
+            const idx = child.value.indexOf(DELIM_MP);
+            acc += child.value.slice(0, idx);
+            next.push(makePlaceholderMp(acc));
+            open = false; acc = "";
+            const rest = child.value.slice(idx + DELIM_MP.length);
+            if (rest.includes(DELIM_MP)) {
+              const parts = rest.split(DELIM_MP);
+              for (let p = 0; p < parts.length; p++) {
+                if (p % 2 === 0) { if (parts[p]) next.push({ type: "text", value: parts[p] }); }
+                else if (p === parts.length - 1) { open = true; acc = parts[p]!; }
+                else next.push(makePlaceholderMp(parts[p]!));
+              }
+            } else if (rest) {
+              next.push({ type: "text", value: rest });
+            }
+          } else {
+            acc += reconstructMp(child);
+          }
+        }
+      }
+      if (open && acc) next.push({ type: "text", value: DELIM_MP + acc });
+      node.children = next.filter((n) => !(n.type === "html" && n.value === ""));
+    };
+    visit(tree);
+  };
+}
+
 const TABLE_SNIPPET =
   "| Column 1 | Column 2 | Column 3 |\n|----------|----------|----------|\n| Cell 1   | Cell 2   | Cell 3   |\n";
 const TASK_LIST_SNIPPET = "- [ ] Task\n- [ ] Another task\n- [x] Completed task\n";
@@ -512,6 +589,13 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
         );
       },
 
+      span: ({ node, children, ...rest }: any) => {
+        if ((node as HastElement | undefined)?.properties?.dataPbPlaceholder !== undefined) {
+          return <span className="template-placeholder">{children}</span>;
+        }
+        return <span {...rest}>{children}</span>;
+      },
+
       a: ({ node: _node, href, children, ...rest }) => {
         const slugOfLink = href ? ARTIFACT_HREF.exec(href)?.[1] : undefined;
         if (!slugOfLink) {
@@ -726,7 +810,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
                 <p className="md-placeholder">{placeholder ?? "No content yet. Double-click to write."}</p>
               ) : (
                 <Markdown
-                  remarkPlugins={[remarkGfm, remarkHashtags]}
+                  remarkPlugins={[remarkGfm, remarkHashtags, remarkTemplatePlaceholders]}
                   rehypePlugins={[rehypeRaw as unknown as any, rehypeTaskListIndices]}
                   remarkRehypeOptions={{ handlers: { hashtag: hashtagHandler } as never }}
                   components={components}

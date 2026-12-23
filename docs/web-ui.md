@@ -13,9 +13,10 @@ The URL hash holds the state, so views can be linked and survive a reload: `#/ar
 
 ## Artifact types
 
-A list of all types with their icon on the type color. Clicking a type opens the sidebar: rename, color picker, icon
-picker, delete. Rename uses Rename Artifact Type, so the slugs of its artifacts and all links change with it. Delete
-first asks the server with `dryRun` and lists the artifacts that block it. "New type" creates one.
+A list of all types with their icon on the type color. Clicking a type opens the sidebar with two tabs:
+
+- **Details** — rename, color picker, icon picker, delete. Rename uses Rename Artifact Type, so the slugs of its artifacts and all links change with it. Delete first asks the server with `dryRun` and lists the artifacts that block it. "New type" creates one.
+- **Template** — write or edit the markdown template for this type. New artifacts of this type are pre-filled with the template, and every markdown edit is validated against it. See [Artifact Type Templates](artifact-type-templates.md).
 
 ## Artifacts
 

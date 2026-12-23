@@ -2,10 +2,13 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactMeta } from "../shared/types.js";
 import { artifactFileName, renderBody } from "./add-artifact.js";
+import { toKebabCase } from "./add-artifact-type.js";
 import { CommandError } from "./errors.js";
 import { exclusive } from "./lock.js";
 import { frontmatterBlock, splitFrontmatter } from "./markdown.js";
 import { scanArtifacts, latestVersion } from "./file-plan.js";
+import { readTemplate } from "./get-artifact-type-template.js";
+import { validateAgainstTemplate } from "./template-binding.js";
 
 export interface ChangeArtifactMarkdownInput {
   /** Slug of the artifact. */
@@ -78,6 +81,21 @@ export function changeArtifactMarkdown(
       currentVersion && targetVersion !== latest
         ? block.replace(/^version: \d+$/m, `version: ${targetVersion}`)
         : block;
+
+    // Validate content against the artifact type's template, if one is configured.
+    if (typeof data.type === "string" && data.type !== "") {
+      const templateContent = await readTemplate(specsRoot, toKebabCase(data.type));
+      if (templateContent !== null) {
+        const result = validateAgainstTemplate(templateContent, content);
+        if (!result.ok) {
+          throw new CommandError(
+            "validation",
+            `Content does not match the template for type "${data.type}":\n` +
+              result.errors.map((e) => `  - ${e}`).join("\n"),
+          );
+        }
+      }
+    }
 
     const tmp = `${path}.tmp`;
     await writeFile(tmp, updatedBlock + renderBody(content));

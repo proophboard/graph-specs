@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { ArtifactMeta, ArtifactType } from "../shared/types.js";
 import { toKebabCase } from "./add-artifact-type.js";
 import { CommandError } from "./errors.js";
+import { readTemplate } from "./get-artifact-type-template.js";
 
 export interface AddArtifactInput {
   name?: unknown;
@@ -122,12 +123,19 @@ export async function addArtifact(
     throw new CommandError("validation", `Artifact type "${typeInput}" does not exist`);
   }
 
+  // Auto-apply template: if the type has a template and no content was
+  // explicitly provided, seed the new artifact with the template markdown.
+  const typeKey = toKebabCase(type.name);
+  const effectiveContent =
+    typeof content === "string" && content !== ""
+      ? content
+      : (await readTemplate(specsRoot, typeKey)) ?? "";
+
   const slug = artifactSlug(type.name, name);
   // Extract the numeric version from the label (e.g. "v2" → 2) for the frontmatter field.
   const versionNum = Number(currentVersion.slice(1));
-  const typeKebab = toKebabCase(type.name);
-  const file = artifactPath(typeKebab, slug, currentVersion);
-  const dir = join(specsRoot, artifactDir(typeKebab));
+  const file = artifactPath(typeKey, slug, currentVersion);
+  const dir = join(specsRoot, artifactDir(typeKey));
   const conflict = () =>
     new CommandError("conflict", `An artifact named "${name.trim()}" already exists (slug "${slug}")`);
 
@@ -135,7 +143,7 @@ export async function addArtifact(
   await mkdir(dir, { recursive: true });
   try {
     // "wx": never overwrite, even if a concurrent call created the file after the check above.
-    await writeFile(join(specsRoot, file), renderArtifact({ name: name.trim(), type: type.name, version: versionNum }, content), {
+    await writeFile(join(specsRoot, file), renderArtifact({ name: name.trim(), type: type.name, version: versionNum }, effectiveContent), {
       flag: "wx",
     });
   } catch (err) {

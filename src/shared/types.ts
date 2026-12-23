@@ -233,3 +233,26 @@ export interface RenameArtifactTypeResult {
 export interface ArtifactTypeList {
   items: (ArtifactType & { file: string })[];
 }
+
+// ── Artifact Type Templates ───────────────────────────────────────────────────
+
+/** The template associated with an artifact type. */
+export interface ArtifactTypeTemplate {
+  /** Kebab-case type name. */
+  type: string;
+  /** Markdown content of the template. */
+  content: string;
+}
+
+/** Result of Add / Replace Artifact Type Template. */
+export interface ArtifactTypeTemplateResult extends ArtifactTypeTemplate {
+  /** Path relative to specsRoot, e.g. "types/service.template.md". */
+  file: string;
+}
+
+/** Result of Delete Artifact Type Template. */
+export interface DeleteArtifactTypeTemplateResult {
+  type: string;
+  file: string;
+  deleted: boolean;
+}

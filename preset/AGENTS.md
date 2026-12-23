@@ -105,7 +105,50 @@ pb-gdd delete-artifact <slug>
 
 Fails if the artifact still has relationships. Remove or rewrite those links first. Use `--dry-run` to check.
 
-### 8. Manage tag configs (optional)
+### 8. Work with artifact type templates
+
+A type can have an optional template — a markdown scaffold pre-filled into new artifacts of that type. Use `%% … %%` for fill-in placeholders and `%%optional%% … %%endoptional%%` for optional sections.
+
+```sh
+# See if a type has a template
+pb-gdd get-artifact-type-template "Read Model"
+
+# Set or replace the template
+pb-gdd add-artifact-type-template "Read Model" --content "## Projection Cases
+
+%%optional%%
+### %% Event name %%
+
+| Field | Source |
+|-------|--------|
+| %% field %% | %% source field on event %% |
+%%endoptional%%
+
+## Consumers
+
+%% services or components that query this read model %%
+"
+
+# Remove the template
+pb-gdd delete-artifact-type-template "Read Model"
+```
+
+**What templates do for you:**
+
+- When you `add-artifact` without `--content`, the template is applied automatically as the initial content.
+- Every `change-artifact-markdown` call is validated against the template. It will fail if:
+  - A required heading or fixed text is missing.
+  - A `%% placeholder %%` is left unfilled.
+  - The `%%optional%%` / `%%endoptional%%` markers are still present (remove them and either keep the section's content or drop it entirely).
+- Saving the artifact with the template content unchanged always passes — a new artifact can be committed as a placeholder right away.
+
+**When writing content for a templated artifact:**
+
+1. Replace every `%% … %%` with real text.
+2. For each `%%optional%%` block: include the full section (without the `%%optional%%` markers) or remove it entirely.
+3. Keep all fixed text (headings, labels) exactly as the template defined them.
+
+### 9. Manage tag configs (optional)
 
 Tags are plain `#Hashtag` words in a markdown body — no config needed to use them. A config adds a color, icon, and visual effects in the graph UI.
 

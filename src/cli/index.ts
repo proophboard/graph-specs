@@ -23,6 +23,9 @@ import { addTag } from "../core/add-tag.js";
 import { updateTag } from "../core/update-tag.js";
 import { deleteTag } from "../core/delete-tag.js";
 import { listTags } from "../core/list-tags.js";
+import { addArtifactTypeTemplate } from "../core/add-artifact-type-template.js";
+import { deleteArtifactTypeTemplate } from "../core/delete-artifact-type-template.js";
+import { getArtifactTypeTemplate } from "../core/get-artifact-type-template.js";
 import { listStories } from "../core/list-stories.js";
 import { getStory } from "../core/get-story.js";
 import { changeStoryDescription } from "../core/change-story-description.js";
@@ -205,6 +208,21 @@ WRITING
   graph-specs delete-tag <TagName> [--dry-run]
       Delete a tag config. The #Hashtag can still be used in markdown; only
       the visual config is removed. Use --dry-run to preview.
+
+ARTIFACT TYPE TEMPLATES
+
+  graph-specs add-artifact-type-template <type-name> --content <markdown>
+      Set (or replace) the markdown template for an artifact type.
+      The template is stored as types/<kebab-name>.template.md.
+      Templates may contain %% placeholder %% markers that the user/agent
+      must fill in. New artifacts of this type will be pre-filled with the
+      template, and later edits are validated against it.
+
+  graph-specs get-artifact-type-template <type-name>
+      Print the template for an artifact type as JSON.
+
+  graph-specs delete-artifact-type-template <type-name>
+      Remove the template for an artifact type.
 
   graph-specs help
       Same as --help.
@@ -572,6 +590,24 @@ async function main(argv: string[]): Promise<number> {
         fromStep: values["from-step"],
       });
       console.log(`Removed join from branch step ${r.source.step} ("${r.source.branch || "main"}") into step ${r.target.step} ("${r.target.branch || "main"}")`);
+      return 0;
+    }
+    case "add-artifact-type-template": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await addArtifactTypeTemplate(specsRoot, { name: args[0], content: values.content });
+      console.log(`Set template for artifact type "${r.type}" (${r.file})`);
+      return 0;
+    }
+    case "get-artifact-type-template": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await getArtifactTypeTemplate(specsRoot, { name: args[0] });
+      console.log(JSON.stringify(r, null, 2));
+      return 0;
+    }
+    case "delete-artifact-type-template": {
+      const { specsRoot } = await resolveSpecs(cwd);
+      const r = await deleteArtifactTypeTemplate(specsRoot, { name: args[0] });
+      console.log(`Deleted template for artifact type "${r.type}" (${r.file})`);
       return 0;
     }
     case "help":

@@ -181,6 +181,94 @@ POST /api/commands/delete-artifact-type   { "name": "Order Item", "dryRun": true
 Responses: `200` with the result, `400` invalid input, `404` unknown type, `409` type is in use.
 The CLI exits with 1 for the 409 case.
 
+## Add / Replace Artifact Type Template
+
+Core: `addArtifactTypeTemplate(specsRoot, input)` in `src/core/add-artifact-type-template.ts`.
+
+Writes (or replaces) `<specsRoot>/types/<kebab-name>.template.md`. The type JSON must already exist. The template
+content is validated for balanced `%% … %%` markers at save time, so an unbalanced template is rejected immediately
+rather than silently producing mis-parsed validation results later.
+
+See [Artifact Type Templates](artifact-type-templates.md) for the full template syntax and behaviour.
+
+| Field | Rules |
+|-------|-------|
+| `name` | Required. Must match an existing artifact type (same matching as Add Artifact Type). |
+| `content` | Required string. May be empty. `%%optional%% … %%endoptional%%` regions and `%% … %%` fill placeholders are supported. Must have balanced `%%` markers. |
+
+Result: `{ type, file, content }`.
+
+### CLI
+
+```sh
+pb-gdd add-artifact-type-template "Read Model" --content "## Projection Cases
+
+%% describe each event that projects into this model %%
+
+## Consumers
+
+%% services or components that query this read model %%
+"
+```
+
+### HTTP
+
+```
+POST /api/commands/add-artifact-type-template
+Content-Type: application/json
+
+{ "name": "Read Model", "content": "## Projection Cases\n…" }
+```
+
+Responses: `200` with `{ type, file, content }`, `400` invalid input or unbalanced markers, `404` unknown type,
+`415` wrong content type.
+
+## Get Artifact Type Template
+
+Core: `getArtifactTypeTemplate(specsRoot, { name })` in `src/core/get-artifact-type-template.ts`.
+
+Returns the template content for the given type. Throws `not-found` if the type has no template file.
+
+### CLI
+
+```sh
+pb-gdd get-artifact-type-template "Read Model"
+```
+
+### HTTP
+
+```
+GET /api/types/Read%20Model/template
+```
+
+Responses: `200` with `{ type, content }`, `404` no template for this type.
+
+## Delete Artifact Type Template
+
+Core: `deleteArtifactTypeTemplate(specsRoot, { name })` in `src/core/delete-artifact-type-template.ts`.
+
+Removes `<specsRoot>/types/<kebab-name>.template.md`. Throws `not-found` if no template file exists. Artifacts
+already created are not affected — removing a template only stops it from being applied to future artifacts and
+stops validation on future edits.
+
+### CLI
+
+```sh
+pb-gdd delete-artifact-type-template "Read Model"
+```
+
+### HTTP
+
+```
+POST /api/commands/delete-artifact-type-template
+Content-Type: application/json
+
+{ "name": "Read Model" }
+```
+
+Responses: `200` with `{ type, file, deleted }`, `400` invalid input, `404` no template for this type,
+`415` wrong content type.
+
 ## Add Artifact
 
 Core: `addArtifact(specsRoot, input)` in `src/core/add-artifact.ts`.
@@ -235,6 +323,12 @@ Core: `changeArtifactMarkdown(specsRoot, { slug, content })` in `src/core/change
 Replaces the markdown body of the **latest version** of an artifact. The frontmatter is kept exactly as it is, and
 older versions are not touched. The file is written via temp file + atomic rename. `content: ""` clears the body;
 trailing whitespace is trimmed, like in Add Artifact. Unknown artifact: `not-found`.
+
+**Template validation:** if the artifact's type has a template configured, the submitted content is validated against
+it before the file is written. The validation checks that all required headings and fixed text are present and in
+order, that no `%% … %%` fill placeholders remain, and that optional regions are either fully included or fully
+omitted. The only exemption is when the submitted content equals the template verbatim — a freshly created artifact
+can be saved unchanged as a placeholder without filling in every section. See [Artifact Type Templates](artifact-type-templates.md).
 
 The command does not parse or update anything else. Relationships are derived from the links in the new content
 the next time an artifact is read: every query validates the cache against the files (mtime, size and inode) and

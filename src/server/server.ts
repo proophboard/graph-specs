@@ -20,6 +20,9 @@ import { listTags } from "../core/list-tags.js";
 import { addTag } from "../core/add-tag.js";
 import { updateTag } from "../core/update-tag.js";
 import { deleteTag } from "../core/delete-tag.js";
+import { addArtifactTypeTemplate } from "../core/add-artifact-type-template.js";
+import { deleteArtifactTypeTemplate } from "../core/delete-artifact-type-template.js";
+import { getArtifactTypeTemplate } from "../core/get-artifact-type-template.js";
 import { StoryIndex } from "../core/story-index.js";
 import { addStory } from "../core/add-story.js";
 import { changeStoryDescription } from "../core/change-story-description.js";
@@ -84,6 +87,8 @@ const COMMANDS: Record<string, { status: number; run: Runner }> = {
   "add-tag": { status: 201, run: addTag },
   "update-tag": { status: 200, run: updateTag as Runner },
   "delete-tag": { status: 200, run: deleteTag },
+  "add-artifact-type-template": { status: 200, run: addArtifactTypeTemplate },
+  "delete-artifact-type-template": { status: 200, run: deleteArtifactTypeTemplate },
   "add-story": { status: 201, run: addStory },
   "change-story-description": { status: 200, run: changeStoryDescription },
   "add-step": { status: 201, run: addStep },
@@ -141,6 +146,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       if (pathname === "/api/types") {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
         return sendJson(res, 200, await listArtifactTypes(root));
+      }
+      // GET /api/types/:name/template
+      const typeTemplateMatch = pathname.match(/^\/api\/types\/([^/]+)\/template$/);
+      if (typeTemplateMatch) {
+        if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });
+        try {
+          const name = decodeURIComponent(typeTemplateMatch[1]!);
+          return sendJson(res, 200, await getArtifactTypeTemplate(root, { name }));
+        } catch (err) {
+          if (err instanceof CommandError) return sendJson(res, ERROR_STATUS[err.code], { error: err.message });
+          throw err;
+        }
       }
       if (pathname === "/api/tags") {
         if (req.method !== "GET") return sendJson(res, 405, { error: "method not allowed" });

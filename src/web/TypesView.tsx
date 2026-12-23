@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import type { DeleteArtifactTypeResult } from "../shared/types";
 import { toKebabCase } from "../shared/kebab";
-import { api, errorMessage } from "./api";
+import { api, ApiError, errorMessage } from "./api";
 import { useData, type TypeEntry } from "./data";
 import { TypeBadge } from "./icons";
 import { navigate } from "./route";
 import { useToast } from "./toast";
 import { ColorPicker, ConfirmDialog, Dialog, IconPicker } from "./ui";
+import type { MarkdownEditorHandle } from "./MarkdownEditor";
+
+const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
 
 const plural = (n: number) => `${n} artifact${n === 1 ? "" : "s"}`;
 const keyOf = (t: TypeEntry) => t.file.replace(/\.json$/, "");
@@ -82,6 +85,7 @@ function groupByCategory(types: TypeEntry[]): { category: string; items: TypeEnt
 function TypeSidebar({ type, count }: { type: TypeEntry; count: number }) {
   const { refresh } = useData();
   const toast = useToast();
+  const [tab, setTab] = useState<"details" | "template">("details");
   const [name, setName] = useState(type.name);
   const [category, setCategory] = useState(type.category ?? "");
   const [categoryError, setCategoryError] = useState<string | null>(null);
@@ -150,49 +154,77 @@ function TypeSidebar({ type, count }: { type: TypeEntry; count: number }) {
           <X size={18} aria-hidden />
         </button>
       </div>
-      <div className="sidebar-body">
-        <form className="field" onSubmit={rename}>
-          <label htmlFor="type-name">Name</label>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input id="type-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
-            <button type="submit" className="btn" disabled={busy || name.trim() === "" || name.trim() === type.name}>
-              <Pencil size={16} aria-hidden /> Rename
-            </button>
-          </div>
-          {renameError && <p className="error-text">{renameError}</p>}
-          <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-            Renaming also renames the slugs of this type's artifacts and updates all links to them.
-          </p>
-        </form>
-        <form className="field" onSubmit={saveCategory}>
-          <label htmlFor="type-category" className="label">Category <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></label>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input
-              id="type-category"
-              className="input"
-              placeholder="e.g. Backend, UI, Information Flow"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            />
-            <button
-              type="submit"
-              className="btn"
-              disabled={category.trim() === (type.category ?? "")}
-            >
-              Save
-            </button>
-          </div>
-          {categoryError && <p className="error-text">{categoryError}</p>}
-        </form>
-        <div className="field">
-          <span className="label">Color</span>
-          <ColorPicker value={type.color} onChange={(color) => void update({ color })} />
-        </div>
-        <div className="field">
-          <span className="label">Icon</span>
-          <IconPicker value={type.icon} onChange={(icon) => void update({ icon })} />
-        </div>
+
+      {/* Tab bar */}
+      <div className="sidebar-tabs" role="tablist">
+        <button
+          role="tab"
+          type="button"
+          className={`sidebar-tab${tab === "details" ? " active" : ""}`}
+          aria-selected={tab === "details"}
+          onClick={() => setTab("details")}
+        >
+          Details
+        </button>
+        <button
+          role="tab"
+          type="button"
+          className={`sidebar-tab${tab === "template" ? " active" : ""}`}
+          aria-selected={tab === "template"}
+          onClick={() => setTab("template")}
+        >
+          Template
+        </button>
       </div>
+
+      {tab === "details" && (
+        <div className="sidebar-body">
+          <form className="field" onSubmit={rename}>
+            <label htmlFor="type-name">Name</label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input id="type-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
+              <button type="submit" className="btn" disabled={busy || name.trim() === "" || name.trim() === type.name}>
+                <Pencil size={16} aria-hidden /> Rename
+              </button>
+            </div>
+            {renameError && <p className="error-text">{renameError}</p>}
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+              Renaming also renames the slugs of this type's artifacts and updates all links to them.
+            </p>
+          </form>
+          <form className="field" onSubmit={saveCategory}>
+            <label htmlFor="type-category" className="label">Category <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                id="type-category"
+                className="input"
+                placeholder="e.g. Backend, UI, Information Flow"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn"
+                disabled={category.trim() === (type.category ?? "")}
+              >
+                Save
+              </button>
+            </div>
+            {categoryError && <p className="error-text">{categoryError}</p>}
+          </form>
+          <div className="field">
+            <span className="label">Color</span>
+            <ColorPicker value={type.color} onChange={(color) => void update({ color })} />
+          </div>
+          <div className="field">
+            <span className="label">Icon</span>
+            <IconPicker value={type.icon} onChange={(icon) => void update({ icon })} />
+          </div>
+        </div>
+      )}
+
+      {tab === "template" && <TemplateTab type={type} />}
+
       <div className="sidebar-footer">
         <button type="button" className="btn danger" onClick={() => setDeleting(true)}>
           <Trash2 size={16} aria-hidden /> Delete type
@@ -200,6 +232,104 @@ function TypeSidebar({ type, count }: { type: TypeEntry; count: number }) {
       </div>
       {deleting && <DeleteTypeDialog type={type} onClose={() => setDeleting(false)} />}
     </aside>
+  );
+}
+
+// ── TemplateTab ───────────────────────────────────────────────────────────────
+
+function TemplateTab({ type }: { type: TypeEntry }) {
+  const toast = useToast();
+  const editorRef = useRef<MarkdownEditorHandle | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [initialContent, setInitialContent] = useState("");
+  const [hasTemplate, setHasTemplate] = useState(false);
+  const [replacement, setReplacement] = useState({ n: 0, text: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Load the existing template (if any) on mount.
+  useEffect(() => {
+    setLoading(true);
+    api
+      .getArtifactTypeTemplate(type.name)
+      .then((t) => {
+        setInitialContent(t.content);
+        setHasTemplate(true);
+      })
+      .catch((err) => {
+        // 404 means no template yet — start with an empty editor.
+        if (err instanceof ApiError && err.status === 404) {
+          setInitialContent("");
+          setHasTemplate(false);
+        } else {
+          toast.error(errorMessage(err));
+        }
+      })
+      .finally(() => setLoading(false));
+  }, [type.name]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async () => {
+    const content = editorRef.current?.getEditor()?.getValue() ?? "";
+    setBusy(true);
+    setError(null);
+    try {
+      await api.setArtifactTypeTemplate({ name: type.name, content });
+      setHasTemplate(true);
+      toast.success("Template saved.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteArtifactTypeTemplate({ name: type.name });
+      setHasTemplate(false);
+      setInitialContent("");
+      setReplacement((r) => ({ n: r.n + 1, text: "" }));
+      toast.success("Template removed.");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="sidebar-body template-tab">
+      <p className="muted" style={{ margin: "0 0 8px", fontSize: 12 }}>
+        New artifacts of this type will be pre-filled with this template.{" "}
+        Use <code>%% placeholder %%</code> for fields to fill in.
+      </p>
+      {error && <p className="error-text" style={{ margin: "0 0 8px" }}>{error}</p>}
+      {loading ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <Suspense fallback={<p className="muted">Loading editor…</p>}>
+          <MarkdownEditor
+            ref={editorRef}
+            initialValue={initialContent}
+            replacement={replacement}
+            onChange={() => undefined}
+            onSave={() => void save()}
+          />
+        </Suspense>
+      )}
+      <div className="template-tab-actions">
+        {hasTemplate && (
+          <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>
+            <Trash2 size={15} aria-hidden /> Remove template
+          </button>
+        )}
+        <button type="button" className="btn primary" disabled={busy || loading} onClick={() => void save()}>
+          Save template
+        </button>
+      </div>
+    </div>
   );
 }
 

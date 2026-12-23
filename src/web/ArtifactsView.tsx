@@ -133,6 +133,7 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
   const { version, bySlug, typeFor, tagConfigFor, refresh } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [localVersion, setLocalVersion] = useState(0);
 
   const { width, resizing, onMouseDown } = useSidebarResize();
 
@@ -164,6 +165,8 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
   }, [onFocusGraph, onDeleteRequest, onEditRequest]);
 
   // Reload whenever the data changed (our own saves, other processes), so the view never shows stale markdown.
+  // localVersion is bumped directly by onSaved so markdown-only saves (which don't change the
+  // artifact summary and therefore don't bump the global `version`) still trigger a re-fetch.
   useEffect(() => {
     let alive = true;
     api.getArtifact(slug).then(
@@ -173,7 +176,7 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
     return () => {
       alive = false;
     };
-  }, [slug, version]);
+  }, [slug, version, localVersion]);
 
   const isKnown = useCallback((s: string) => bySlug.has(s), [bySlug]);
   const summary = bySlug.get(slug);
@@ -215,7 +218,7 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
             tagConfigFor={tagConfigFor}
             isKnown={isKnown}
             onOpenArtifact={(s) => open(s)}
-            onSaved={() => void refresh()}
+            onSaved={() => { setLocalVersion((v) => v + 1); void refresh(); }}
           />
         )}
       </div>

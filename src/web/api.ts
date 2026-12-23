@@ -4,8 +4,11 @@ import type {
   ArtifactSummary,
   ArtifactType,
   ArtifactTypeList,
+  ArtifactTypeTemplate,
+  ArtifactTypeTemplateResult,
   DeleteArtifactResult,
   DeleteArtifactTypeResult,
+  DeleteArtifactTypeTemplateResult,
   MoveArtifactResult,
   RenameArtifactTypeResult,
   StorySummary,
@@ -69,6 +72,13 @@ export const api = {
     command<RenameArtifactTypeResult>("rename-artifact-type", input),
   deleteArtifactType: (input: { name: string; dryRun?: boolean }) =>
     command<DeleteArtifactTypeResult>("delete-artifact-type", input),
+
+  getArtifactTypeTemplate: (name: string) =>
+    request<ArtifactTypeTemplate>(`/api/types/${encodeURIComponent(name)}/template`),
+  setArtifactTypeTemplate: (input: { name: string; content: string }) =>
+    command<ArtifactTypeTemplateResult>("add-artifact-type-template", input),
+  deleteArtifactTypeTemplate: (input: { name: string }) =>
+    command<DeleteArtifactTypeTemplateResult>("delete-artifact-type-template", input),
 
   addArtifact: (input: { name: string; type: string; content?: string }) =>
     command<ArtifactMeta & { file: string }>("add-artifact", input),

@@ -47,6 +47,89 @@ const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
 
 const ARTIFACT_HREF = /^\/artifacts\/([^/?#\s]+)$/;
 
+// ── Remark plugin: mute %% placeholder %% tokens in text nodes ───────────────
+// Emits raw HTML <span data-pb-placeholder> nodes so rehype-raw can parse them
+// into elements. The `span` component handler below applies the muted style.
+// Cross-node placeholders (where %% and %% land in different AST siblings due
+// to inline code inside the instruction) are handled by scanning siblings.
+
+const DELIM = "%%";
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+interface MdNode { type: string; value?: string; children?: MdNode[] }
+
+function reconstructInlineSource(node: MdNode): string {
+  if (node.type === "text") return node.value ?? "";
+  if (node.type === "inlineCode") return "`" + (node.value ?? "") + "`";
+  if (node.value) return node.value;
+  if (node.children) return node.children.map(reconstructInlineSource).join("");
+  return "";
+}
+
+function makePlaceholderNode(instruction: string): MdNode {
+  const inner = instruction.trim();
+  if (/^(optional|endoptional)\b/i.test(inner)) return { type: "html", value: "" };
+  return { type: "html", value: `<span data-pb-placeholder>${escapeHtml(inner)}</span>` };
+}
+
+function remarkTemplatePlaceholders() {
+  return (tree: MdNode) => {
+    const visit = (node: MdNode) => {
+      if (!node.children) return;
+      const children = node.children;
+      const next: MdNode[] = [];
+      let open = false;
+      let acc = "";
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i]!;
+        if (!open) {
+          if (child.type === "text" && child.value && child.value.includes(DELIM)) {
+            const parts = child.value.split(DELIM);
+            for (let p = 0; p < parts.length; p++) {
+              if (p % 2 === 0) {
+                if (parts[p]) next.push({ type: "text", value: parts[p] });
+              } else if (p === parts.length - 1) {
+                open = true; acc = parts[p]!;
+              } else {
+                next.push(makePlaceholderNode(parts[p]!));
+              }
+            }
+          } else {
+            if (child.children) visit(child);
+            next.push(child);
+          }
+        } else {
+          if (child.type === "text" && child.value && child.value.includes(DELIM)) {
+            const idx = child.value.indexOf(DELIM);
+            acc += child.value.slice(0, idx);
+            next.push(makePlaceholderNode(acc));
+            open = false; acc = "";
+            const rest = child.value.slice(idx + DELIM.length);
+            if (rest.includes(DELIM)) {
+              const parts = rest.split(DELIM);
+              for (let p = 0; p < parts.length; p++) {
+                if (p % 2 === 0) { if (parts[p]) next.push({ type: "text", value: parts[p] }); }
+                else if (p === parts.length - 1) { open = true; acc = parts[p]!; }
+                else next.push(makePlaceholderNode(parts[p]!));
+              }
+            } else if (rest) {
+              next.push({ type: "text", value: rest });
+            }
+          } else {
+            acc += reconstructInlineSource(child);
+          }
+        }
+      }
+      if (open && acc) next.push({ type: "text", value: DELIM + acc });
+      node.children = next.filter((n) => !(n.type === "html" && n.value === ""));
+    };
+    visit(tree);
+  };
+}
+
 // ── Remark plugin: replace #Hashtag tokens in text nodes ─────────────────────
 
 const HASHTAG_RE = /(?<![A-Za-z0-9_])#([A-Za-z_][A-Za-z0-9_]*)/g;
@@ -373,6 +456,13 @@ export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, Mar
         );
       },
 
+      span: ({ node, children, ...rest }: any) => {
+        if ((node as HastElement | undefined)?.properties?.dataPbPlaceholder !== undefined) {
+          return <span className="template-placeholder">{children}</span>;
+        }
+        return <span {...rest}>{children}</span>;
+      },
+
       a: ({ href, children, ...rest }: any) => {
         const slugOfLink = href ? ARTIFACT_HREF.exec(href)?.[1] : undefined;
         if (!slugOfLink) {
@@ -589,7 +679,7 @@ export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, Mar
           </p>
         ) : (
           <ReactMarkdown
-            remarkPlugins={[remarkGfm, remarkHashtags]}
+            remarkPlugins={[remarkGfm, remarkHashtags, remarkTemplatePlaceholders]}
             rehypePlugins={[rehypeRaw as unknown as any, rehypeTaskListIndices]}
             remarkRehypeOptions={{ handlers: { hashtag: hashtagHandler } as never }}
             components={components}

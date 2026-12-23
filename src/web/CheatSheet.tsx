@@ -49,11 +49,55 @@ const SECTIONS: Section[] = [
         </p>
         <p>
           An <strong>artifact type</strong> gives artifacts an icon, a color, and an optional category. Create your
-          types first (the <em>Shapes</em> view), then add artifacts of those types.
+          types first (the <em>Types</em> view), then add artifacts of those types.
         </p>
         <p>
           Artifact files are stored as <code>{"<slug>.v<n>.md"}</code> with a YAML frontmatter block. All versions of
           an artifact live alongside each other; only the highest version is shown.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: "Artifact type templates",
+    content: (
+      <>
+        <p>
+          An artifact type can have an optional <strong>template</strong> — a Markdown scaffold that is automatically
+          applied when a new artifact of that type is created. Set one in the <em>Types</em> view under the{" "}
+          <strong>Template</strong> tab.
+        </p>
+        <p>
+          Use <code>%% … %%</code> for fill-in placeholders and{" "}
+          <code>%%optional%% … %%endoptional%%</code> for sections that can be included or omitted entirely:
+        </p>
+        <pre className="cs-pre"><code>{`## Summary
+
+%% one-line description %%
+
+%%optional%%
+## Background
+
+%% context, if relevant %%
+%%endoptional%%`}</code></pre>
+        <p>
+          Placeholders are shown <span style={{ color: "var(--muted-foreground)", fontStyle: "italic" }}>muted</span>{" "}
+          in view mode so they stand out from real content.
+        </p>
+        <p>
+          Every time you save a markdown edit, pb-gdd validates that:
+        </p>
+        <ul className="cs-list">
+          <li>All required headings and fixed text are present and in order.</li>
+          <li>No <code>%% … %%</code> fill placeholders remain.</li>
+          <li>
+            The <code>%%optional%%</code> / <code>%%endoptional%%</code> markers are removed — keep the section's
+            content in full or drop the whole block.
+          </li>
+        </ul>
+        <p>
+          Saving a freshly created artifact with the template content unchanged always passes, so you can commit a
+          placeholder right away without filling everything in.
         </p>
       </>
     ),

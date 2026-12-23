@@ -185,6 +185,25 @@ button { cursor: pointer; }
 .sidebar-header .sub { margin-top: 2px; font-size: 13px; color: hsl(var(--muted-foreground)); overflow-wrap: anywhere; }
 .sidebar-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 18px; }
 .sidebar-footer { padding: 16px 20px; border-top: 1px solid hsl(var(--border)); display: flex; justify-content: center; }
+
+/* Sidebar tab bar (Details / Template) */
+.sidebar-tabs { display: flex; border-bottom: 1px solid hsl(var(--border)); padding: 0 20px; gap: 0; flex-shrink: 0; }
+.sidebar-tab {
+  background: none; border: none; border-bottom: 2px solid transparent; padding: 8px 14px;
+  font-size: 13px; font-weight: 500; color: hsl(var(--muted-foreground)); cursor: pointer;
+  margin-bottom: -1px; transition: color 0.12s, border-color 0.12s;
+}
+.sidebar-tab:hover { color: hsl(var(--foreground)); }
+.sidebar-tab.active { color: hsl(var(--foreground)); border-bottom-color: hsl(var(--primary)); }
+
+/* Template tab layout */
+.template-tab { display: flex; flex-direction: column; gap: 10px; padding-bottom: 0 !important; }
+.template-tab .monaco-editor-wrap { flex: 1; min-height: 0; }
+.template-tab-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 20px 16px; border-top: 1px solid hsl(var(--border)); flex-shrink: 0; }
+.template-tab-actions .btn.danger { margin-right: auto; }
+
+/* Placeholder spans rendered in view mode */
+.template-placeholder { color: hsl(var(--muted-foreground)); font-style: italic; opacity: 0.7; }
 .sidebar-resize-handle {
   position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 10;
   transition: background-color 0.15s;
