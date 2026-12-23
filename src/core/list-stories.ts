@@ -11,7 +11,14 @@ export interface StoryList {
  */
 export async function listStories(index: StoryIndex): Promise<StoryList> {
   await index.refresh();
-  return {
-    items: index.all().map((e) => ({ id: e.id, name: e.name, category: e.category })),
-  };
+  const entries = index.all();
+  const items = await Promise.all(
+    entries.map(async (e) => ({
+      id: e.id,
+      name: e.name,
+      category: e.category,
+      stepCount: await index.countSteps(e),
+    })),
+  );
+  return { items };
 }

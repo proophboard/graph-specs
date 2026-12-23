@@ -28,7 +28,7 @@ const tagSig = (t: TagConfigEntry) =>
   `${t.name}\u0002${t.color ?? ""}\u0002${t.icon ?? ""}\u0002${(t.effects ?? []).join(",")}\u0002${t.file}`;
 
 const storySig = (s: StorySummary) =>
-  `${s.id}\u0002${s.name}\u0002${s.category}`;
+  `${s.id}\u0002${s.name}\u0002${s.category}\u0002${s.stepCount}`;
 
 const listSig = <T,>(items: readonly T[], sigOf: (item: T) => string) =>
   items.map(sigOf).join("\u0001");

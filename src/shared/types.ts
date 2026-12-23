@@ -161,6 +161,8 @@ export interface StorySummary {
   name: string;
   /** Display label derived from the category folder name (kebab → title-cased). */
   category: string;
+  /** Total number of steps across all branches. Changes when steps are added or removed. */
+  stepCount: number;
 }
 
 /** Points at one step file anywhere in the story. Branch `""` is the main path. */

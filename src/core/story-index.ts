@@ -152,6 +152,15 @@ export class StoryIndex {
     this.sorted = [...next.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
 
+  /**
+   * Counts all step files across the main path and every branch.
+   * Uses only `readdir` — no file content reads — so it's cheap to call from list endpoints.
+   */
+  async countSteps(entry: StoryIndexEntry): Promise<number> {
+    const storyDir = join(this.specsRoot, "stories", entry.categoryKebab, entry.nameKebab);
+    return countStepsInDir(storyDir);
+  }
+
   /** Reads and returns the full story detail including main path and branch steps. */
   async readDetail(entry: StoryIndexEntry): Promise<StoryDetail> {
     const indexAbs = join(this.specsRoot, entry.indexFile);
@@ -322,4 +331,43 @@ function parseStructuredRefs(data: Record<string, unknown>): Pick<StepFileData, 
     joinsInto: parseStepRef(data.joinsInto),
     joinedBy: parseStepRefList(data.joinedBy),
   };
+}
+
+/**
+ * Counts all step files (matching STEP_FILE_RE) in the main path and every
+ * branch of a story directory. Uses only readdir — no file content reads.
+ */
+async function countStepsInDir(storyDir: string): Promise<number> {
+  let count = 0;
+
+  const countInStepsDir = async (stepsDir: string): Promise<void> => {
+    let entries;
+    try {
+      entries = await readdir(stepsDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.isFile() && STEP_FILE_RE.test(e.name)) count++;
+    }
+  };
+
+  const visitBranchesDir = async (branchesDir: string): Promise<void> => {
+    let entries;
+    try {
+      entries = await readdir(branchesDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const branchDir = join(branchesDir, e.name);
+      await countInStepsDir(join(branchDir, "steps"));
+      await visitBranchesDir(join(branchDir, "branches"));
+    }
+  };
+
+  await countInStepsDir(join(storyDir, "steps"));
+  await visitBranchesDir(join(storyDir, "branches"));
+  return count;
 }
