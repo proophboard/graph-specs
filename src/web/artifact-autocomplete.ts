@@ -3,12 +3,13 @@ import { toKebabCase } from "../shared/kebab";
 
 /**
  * Trigger of the artifact autocomplete in the markdown editor: `/a` (or more of `/artifacts`) at the start of the
- * line or after whitespace. After the full `/artifacts` a query may follow (`/artifacts interaction drag`). Only the text from the start of the
- * current line to the cursor is checked, so a trigger elsewhere in the document never opens the popup.
+ * line or after whitespace. After any prefix of `/artifacts` a query may follow (`/a interaction drag`,
+ * `/art drag`, `/artifacts interaction drag`). Only the text from the start of the current line to the cursor is
+ * checked, so a trigger elsewhere in the document never opens the popup.
  * `/artifacts/...` (an existing link target) is not a trigger. The query stops at characters of markdown syntax
  * (`/ [ ] ( ) " \``), so typing on after a trigger without picking eventually closes the popup.
  */
-const TRIGGER = /(?:^|\s)(\/a(?:r(?:t(?:i(?:f(?:a(?:c(?:t(?:s)?)?)?)?)?)?)?)?)$|(?:^|\s)(\/artifacts)\s([^/[\]()"`]*)$/;
+const TRIGGER = /(?:^|\s)(\/a(?:r(?:t(?:i(?:f(?:a(?:c(?:t(?:s)?)?)?)?)?)?)?)?)\s([^/[\]()"`]*)$|(?:^|\s)(\/a(?:r(?:t(?:i(?:f(?:a(?:c(?:t(?:s)?)?)?)?)?)?)?)?)$/;
 
 export interface ArtifactTrigger {
   /** Everything typed after "/artifacts ", untrimmed. */
@@ -20,7 +21,8 @@ export interface ArtifactTrigger {
 export function parseArtifactTrigger(textUntilCursor: string): ArtifactTrigger | null {
   const m = TRIGGER.exec(textUntilCursor);
   if (!m) return null;
-  return { query: m[3] ?? "", start: m.index + m[0].indexOf("/a") };
+  // m[1]+m[2]: prefix with space+query; m[3]: prefix with no query yet
+  return { query: m[2] ?? "", start: m.index + m[0].indexOf("/a") };
 }
 
 const compact = (s: string) => toKebabCase(s).replace(/-/g, "");
