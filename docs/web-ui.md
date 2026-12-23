@@ -46,6 +46,12 @@ The sidebar shows icon, type, version and the markdown, and offers Rename, Chang
   dismisses the trigger until you type a new one. The mechanism is the same as prooph board's `@mention` and
   `:::` element autocomplete: a React popup fed by `onDidChangeModelContent`, with keys forwarded from
   `onKeyDown`; Monaco's own suggest widget is not used.
+- **Tagging:** type `#` immediately followed by a letter or underscore (e.g. `#H`) to open the tag autocomplete.
+  Only tags that have a configuration entry (created in the *Tags* view) appear in the list; each row shows the
+  tag's icon and color. Continue typing to filter by prefix — `#Hot` narrows to `#HotSpot`. Arrows, Enter and Esc
+  work as with the artifact autocomplete. Picking a tag replaces the `#…` trigger with `#TagName`. Tags without a
+  config entry can still be written by hand and work normally; the popup simply does not show unconfigured names.
+  A bare `#` or `##` does not trigger the popup, so Markdown headings are unaffected.
 
 The data refreshes by itself: the server reports changed files over the WebSocket, and the app reloads types and
 artifacts.

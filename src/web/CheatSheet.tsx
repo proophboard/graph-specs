@@ -192,6 +192,7 @@ const SECTIONS: Section[] = [
           rows={[
             { keys: ["Ctrl+S", "⌘S"], label: "Save markdown" },
             { keys: ["/"], label: "Trigger artifact link autocomplete" },
+            { keys: ["#"], label: "Trigger tag autocomplete (after a letter: #H…)" },
             { keys: ["Escape"], label: "Return focus to the graph" },
           ]}
         />

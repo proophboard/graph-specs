@@ -3,6 +3,9 @@ import { createPortal } from "react-dom";
 import { artifactLinkMarkdown } from "../shared/artifact-link";
 import { ArtifactAutocomplete, type ArtifactAutocompleteHandle, type ArtifactPick } from "./ArtifactAutocomplete";
 import { parseArtifactTrigger } from "./artifact-autocomplete";
+import { TagAutocomplete, type TagAutocompleteHandle } from "./TagAutocomplete";
+import { parseTagTrigger } from "./tag-autocomplete";
+import type { TagConfig } from "../shared/types";
 import { applyMonacoTheme, monaco } from "./monaco";
 import { registerMarkdownWithEmbeddedLanguages } from "./markdownEmbeddedLanguage";
 import { registerMarkdownListContinuation } from "./markdownListContinuation";
@@ -70,9 +73,18 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
     const [creating, setCreating] = useState<{ range: EditRange; name: string; type: string | undefined } | null>(null);
     const pendingLink = useRef<{ range: EditRange; name: string; slug: string } | null>(null);
 
+    const [tagPopup, setTagPopup] = useState<PopupState | null>(null);
+    const tagPopupRef = useRef<TagAutocompleteHandle | null>(null);
+    const tagPopupStateRef = useRef<PopupState | null>(null);
+    const tagDismissedRef = useRef<string | null>(null);
+
     useEffect(() => {
       popupStateRef.current = popup;
     }, [popup]);
+
+    useEffect(() => {
+      tagPopupStateRef.current = tagPopup;
+    }, [tagPopup]);
 
     // --- Imperative handle ------------------------------------------------
     useImperativeHandle(ref, () => ({
@@ -247,6 +259,60 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
         }),
       );
 
+      // --- Tag autocomplete ----------------------------------------------
+      subs.push(
+        editor.onDidChangeModelContent(() => {
+          const position = editor.getPosition();
+          const m = editor.getModel();
+          if (!position || !m) return;
+          const textUntilPosition = m.getValueInRange({
+            startLineNumber: position.lineNumber,
+            startColumn: 1,
+            endLineNumber: position.lineNumber,
+            endColumn: position.column,
+          });
+          const trigger = parseTagTrigger(textUntilPosition);
+          const key = trigger ? `${position.lineNumber}:${trigger.start}` : null;
+          if (key !== tagDismissedRef.current) tagDismissedRef.current = null;
+          if (!trigger || key === tagDismissedRef.current) {
+            if (tagPopupStateRef.current !== null) setTagPopup(null);
+            return;
+          }
+          // Don't open the tag popup while the artifact popup is open.
+          if (popupStateRef.current !== null) {
+            if (tagPopupStateRef.current !== null) setTagPopup(null);
+            return;
+          }
+          const cursorCoords = editor.getScrolledVisiblePosition(position);
+          const editorDomNode = editor.getDomNode();
+          if (!editorDomNode || !cursorCoords) return;
+          const editorRect = editorDomNode.getBoundingClientRect();
+          setTagPopup((prev) => {
+            const next: PopupState = {
+              query: trigger.query,
+              position: {
+                top: cursorCoords.top + editorRect.top + 20,
+                left: cursorCoords.left + editorRect.left,
+              },
+              range: {
+                startLineNumber: position.lineNumber,
+                startColumn: trigger.start + 1,
+                endLineNumber: position.lineNumber,
+                endColumn: position.column,
+              },
+            };
+            if (
+              prev?.query === next.query &&
+              prev.position.top === next.position.top &&
+              prev.range.endColumn === next.range.endColumn
+            ) {
+              return prev;
+            }
+            return next;
+          });
+        }),
+      );
+
       // Keyboard navigation while the autocomplete popup is open.
       subs.push(
         editor.onKeyDown((e) => {
@@ -279,7 +345,40 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
         }),
       );
 
+      // Keyboard navigation while the tag autocomplete popup is open.
+      subs.push(
+        editor.onKeyDown((e) => {
+          const handle = tagPopupRef.current;
+          if (tagPopupStateRef.current === null || !handle) return;
+          if (e.keyCode === monaco.KeyCode.Escape) {
+            const { range } = tagPopupStateRef.current;
+            tagDismissedRef.current = `${range.startLineNumber}:${range.startColumn - 1}`;
+            setTagPopup(null);
+            e.preventDefault();
+            e.stopPropagation();
+            e.browserEvent.stopImmediatePropagation();
+          } else if (e.keyCode === monaco.KeyCode.UpArrow) {
+            e.preventDefault();
+            e.stopPropagation();
+            const idx = handle.getSelectedIndex();
+            const count = handle.getFilteredCount();
+            if (count > 0) handle.setSelectedIndex(idx > 0 ? idx - 1 : count - 1);
+          } else if (e.keyCode === monaco.KeyCode.DownArrow) {
+            e.preventDefault();
+            e.stopPropagation();
+            const idx = handle.getSelectedIndex();
+            const count = handle.getFilteredCount();
+            if (count > 0) handle.setSelectedIndex((idx + 1) % count);
+          } else if (e.keyCode === monaco.KeyCode.Enter) {
+            e.preventDefault();
+            e.stopPropagation();
+            handle.selectCurrent();
+          }
+        }),
+      );
+
       subs.push(editor.onDidBlurEditorWidget(() => setPopup(null)));
+      subs.push(editor.onDidBlurEditorWidget(() => setTagPopup(null)));
 
       return () => {
         disposeListContinuation();
@@ -337,6 +436,36 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
       [insertLink],
     );
 
+    const handleTagSelect = useCallback((tag: TagConfig & { file: string }) => {
+      const state = tagPopupStateRef.current;
+      if (!state) return;
+      // Dismiss before the edit: applyEdits fires onDidChangeModelContent, which
+      // would otherwise re-detect the completed tag and immediately reopen the popup.
+      tagDismissedRef.current = `${state.range.startLineNumber}:${state.range.startColumn - 1}`;
+      setTagPopup(null);
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      if (!editor || !model) return;
+      // Replace everything from the `#` to the cursor with `#TagName`.
+      model.applyEdits([
+        {
+          range: new monaco.Range(
+            state.range.startLineNumber,
+            state.range.startColumn,
+            state.range.endLineNumber,
+            state.range.endColumn,
+          ),
+          text: `#${tag.name}`,
+        },
+      ]);
+      editor.focus();
+      // Place cursor right after the inserted tag.
+      editor.setPosition({
+        lineNumber: state.range.startLineNumber,
+        column: state.range.startColumn + 1 + tag.name.length,
+      });
+    }, []);
+
     return (
       <>
         <div className="md-editor" ref={host} aria-label="Markdown editor" />
@@ -347,6 +476,16 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
               query={popup.query}
               position={popup.position}
               onSelect={handleSelect}
+            />,
+            document.body,
+          )}
+        {tagPopup &&
+          createPortal(
+            <TagAutocomplete
+              ref={tagPopupRef}
+              query={tagPopup.query}
+              position={tagPopup.position}
+              onSelect={handleTagSelect}
             />,
             document.body,
           )}

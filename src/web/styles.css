@@ -389,6 +389,14 @@ dialog p { margin: 0; line-height: 1.5; }
 .ac-text { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .ac-name { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-empty { padding: 6px 8px; font-size: 13px; color: hsl(var(--muted-foreground)); }
+/* Tag autocomplete icon slot: a small square badge that uses the tag color when set. */
+.ac-tag-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; flex: none; border-radius: 8px;
+  background: hsl(var(--c, var(--muted)) / 0.18);
+  color: hsl(var(--c, var(--muted-foreground)));
+}
+.ac-tag-hash { font-size: 15px; font-weight: 600; line-height: 1; }
 
 /* Type picker (custom listbox, shows the type badges) */
 .type-select { position: relative; }
@@ -398,10 +406,18 @@ dialog p { margin: 0; line-height: 1.5; }
   font-size: 15px; transition: border-color 0.15s, box-shadow 0.15s;
 }
 .type-select-button:hover { border-color: hsl(var(--muted-foreground) / 0.5); }
-.type-select-button:focus-visible, .type-select-button[aria-expanded="true"] {
+.type-select-button:focus-visible,
+.type-select-button:focus-within,
+.type-select-button[aria-expanded="true"] {
   outline: none; border-color: hsl(var(--ring)); box-shadow: 0 0 0 3px hsl(var(--ring) / 0.22);
 }
 .type-select-button .name, .type-options .name { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-select-input {
+  flex: 1; min-width: 0; border: none; background: transparent; color: inherit; font: inherit;
+  padding: 0; outline: none;
+}
+.type-select-input::placeholder { color: hsl(var(--muted-foreground)); }
+.type-select-chevron { display: inline-flex; align-items: center; border: none; padding: 0; background: none; color: inherit; cursor: pointer; }
 .type-select-button .chevron { color: hsl(var(--muted-foreground)); transition: transform 0.15s; }
 .type-select-button[aria-expanded="true"] .chevron { transform: rotate(180deg); }
 .type-options {
@@ -409,9 +425,10 @@ dialog p { margin: 0; line-height: 1.5; }
   margin: 0; padding: 6px; list-style: none; background: hsl(var(--popover)); color: hsl(var(--popover-foreground));
   border: 1px solid hsl(var(--border)); border-radius: 14px; box-shadow: var(--shadow-popup); animation: pop-in 0.12s ease-out;
 }
-.type-options li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
-.type-options li.active { background: hsl(var(--accent)); }
+.type-options li[role="option"] { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
+.type-options li[role="option"].active { background: hsl(var(--accent)); }
 .type-options .check { color: hsl(var(--primary)); }
+.type-options-empty { padding: 6px 8px; font-size: 13px; color: hsl(var(--muted-foreground)); }
 
 /* Type category groups (TypesView list and TypeSelect dropdown) */
 .list { gap: 0; }
@@ -461,6 +478,9 @@ dialog p { margin: 0; line-height: 1.5; }
 /* Fade-out for deprecated / archived artifacts */
 .tag-effect-dim {
   opacity: 0.35;
+  /* The node's pop-in animation uses fill-mode "both", which holds opacity: 1 at the end and
+     overrides static opacity. Removing the fill-mode lets the static opacity rule take effect. */
+  animation-fill-mode: none;
   transition: opacity 0.2s;
 }
 .tag-effect-dim:hover {
@@ -468,11 +488,20 @@ dialog p { margin: 0; line-height: 1.5; }
 }
 
 /* Outline-only: transparent fill, border stays */
+.tag-effect-outline-only {
+  /* Same animation fill-mode fix as dim — otherwise the held opacity: 1 blocks any visual change. */
+  animation-fill-mode: none;
+  background: transparent !important;
+  border-width: 2px;
+  border-color: hsl(var(--c) / 0.8) !important;
+  box-shadow: none !important;
+}
 .tag-effect-outline-only .badge {
   background: transparent !important;
   border-width: 2px;
 }
-.tag-effect-outline-only .node-label {
+.tag-effect-outline-only .n,
+.tag-effect-outline-only .node-meta {
   opacity: 0.7;
 }
 
