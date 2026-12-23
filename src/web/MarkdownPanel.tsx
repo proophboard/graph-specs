@@ -274,7 +274,7 @@ export function lineOfClick(target: EventTarget | null, root: HTMLElement): numb
 // ── Public types ─────────────────────────────────────────────────────────────
 
 export interface MarkdownPanelHandle {
-  startEditing: () => void;
+  startEditing: (line?: number) => void;
   isEditing: () => boolean;
   focusEditButton: () => void;
   /** Resets the panel to view mode with new content, discarding any unsaved draft. */
@@ -412,7 +412,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
   };
 
   useImperativeHandle(ref, () => ({
-    startEditing: () => startEditing(1),
+    startEditing: (line = 0) => startEditing(line),
     isEditing: () => editing,
     focusEditButton: () => editButtonRef.current?.focus(),
     reset: (newContent: string) => {
@@ -710,7 +710,7 @@ export const MarkdownPanel = forwardRef<MarkdownPanelHandle, Props>(function Mar
             <Save size={14} aria-hidden /> Save
           </button>
         ) : (
-          <button ref={editButtonRef} type="button" className="btn sm" onClick={() => startEditing(1)}>
+          <button ref={editButtonRef} type="button" className="btn sm" onClick={() => startEditing(0)}>
             <Pencil size={14} aria-hidden /> Edit
           </button>
         )}

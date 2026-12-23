@@ -14,7 +14,7 @@ import { useTheme } from "./theme";
 
 export interface MarkdownEditorProps {
   initialValue: string;
-  /** 1-based line to put the cursor on when the editor opens. */
+  /** 1-based line to put the cursor on when the editor opens. 0 means end of content. */
   line: number;
   /** Replaces the text when `n` changes (used to load the version from disk). */
   replacement: { n: number; text: string };
@@ -152,7 +152,9 @@ const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
       editorRef.current = editor;
 
       const model = editor.getModel()!;
-      const target = Math.min(Math.max(line, 1), model.getLineCount());
+      // line === 0 means "end of content"; any positive value is a 1-based line number.
+      const lastLine = model.getLineCount();
+      const target = line === 0 ? lastLine : Math.min(Math.max(line, 1), lastLine);
       editor.setPosition({ lineNumber: target, column: model.getLineMaxColumn(target) });
       editor.focus();
       requestAnimationFrame(() => requestAnimationFrame(() => editor.revealLineInCenter(target)));
