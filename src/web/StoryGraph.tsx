@@ -1488,11 +1488,41 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
 
       if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();
+        const cur = effectiveCursorRef.current;
         const next = moveStoryCursor(
-          effectiveCursorRef.current,
+          cur,
           e.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown",
           cursorCtxRef.current,
         );
+
+        // If we pressed left/right and the cursor didn't move because we're already at the edge,
+        // trigger navigation (same as Enter).
+        if (cur && next && sameCursor(cur, next)) {
+          if (e.key === "ArrowLeft") {
+            if (cur.col === "prev" || cur.col === "joinPrev") {
+              onSelectStepRef.current(cur.branch, cur.index);
+              return;
+            }
+            if (cur.col === "start" && selectionTypeRef.current !== "start") {
+              onSelectStartRef.current();
+              return;
+            }
+          } else if (e.key === "ArrowRight") {
+            if (cur.col === "next") {
+              onSelectStepRef.current(cur.branch, cur.index);
+              return;
+            }
+            if (cur.col === "branch") {
+              onSelectStepRef.current(cur.branch, branchFirstIndex(cur.branch));
+              return;
+            }
+            if (cur.col === "finish" && selectionTypeRef.current !== "finish") {
+              onSelectFinishRef.current?.(currentStepRef.current!.branch, currentStepRef.current!.index);
+              return;
+            }
+          }
+        }
+
         setCursor(next);
         if (next?.col === "add") addStepBtnRef.current?.focus();
         else graphRef.current?.focus();

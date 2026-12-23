@@ -122,11 +122,19 @@ export function Graph({ focus, onFocus, onFocusRequest, onDeleteRequest, onEditR
               return { col: "focus", row: fi >= 0 ? fi : 0 };
             }
           }
-          const curIdx = list.findIndex((n) => n.col === prev.col && n.slug === (prev.col === "focus" ? focus.slug : navList.find((x) => x.col === prev.col)?.slug ?? ""));
           const colOrder = ["in", "focus", "out"] as const;
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             const colIdx = colOrder.indexOf(prev.col);
             const nextCol = colOrder[e.key === "ArrowLeft" ? Math.max(0, colIdx - 1) : Math.min(2, colIdx + 1)]!;
+
+            if (nextCol === prev.col) {
+              // We're at the edge and pressing further.
+              if (prev.col !== "focus" && selectedSlug) {
+                onFocus(selectedSlug);
+              }
+              return prev;
+            }
+
             const firstInCol = list.findIndex((n) => n.col === nextCol);
             if (firstInCol >= 0) {
               setSelectedSlug(list[firstInCol]!.slug);
