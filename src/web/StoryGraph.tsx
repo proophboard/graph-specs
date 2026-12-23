@@ -1644,6 +1644,9 @@ export function StoryGraph({ story, selection, followedBranch, onSelectStart, on
           return;
         }
         setStepClipboard({ key: `${storyRef.current.id}\u0000${step.branch}\u0000${step.index}`, content: step.content });
+        void navigator.clipboard.writeText(step.content).catch(() => {
+          /* ignore clipboard errors */
+        });
         toast.success("Step description copied. Select another step and press Alt+V to paste it.");
         return;
       }
