@@ -29,10 +29,10 @@ describe("relationships", () => {
     await add("Sidebar", "Component");
     await add("Overview Page", "Surface", '[Sidebar](/artifacts/component-sidebar "-> contains")');
     expect(await rels("surface-overview-page")).toEqual([
-      { direction: "outgoing", label: "contains", slug: "component-sidebar", exists: true },
+      { direction: "outgoing", label: "contains", slug: "component-sidebar", exists: true, definedBy: "surface-overview-page" },
     ]);
     expect(await rels("component-sidebar")).toEqual([
-      { direction: "incoming", label: "contains", slug: "surface-overview-page", exists: true },
+      { direction: "incoming", label: "contains", slug: "surface-overview-page", exists: true, definedBy: "surface-overview-page" },
     ]);
   });
 
@@ -49,14 +49,14 @@ describe("relationships", () => {
       ["incoming", "event-todo-closed", "projects into"],
     ]);
     expect(await rels("event-todo-added")).toEqual([
-      { direction: "outgoing", label: "projects into", slug: "read-model-todolist", exists: true },
+      { direction: "outgoing", label: "projects into", slug: "read-model-todolist", exists: true, definedBy: "read-model-todolist" },
     ]);
   });
 
   it("keeps dangling links with exists=false, drops self-links, collapses duplicates", async () => {
     await add("A", "Event", '[x](/artifacts/event-missing "-> r") [x](/artifacts/event-missing "-> r") [me](/artifacts/event-a "-> self")');
     expect(await rels("event-a")).toEqual([
-      { direction: "outgoing", label: "r", slug: "event-missing", exists: false },
+      { direction: "outgoing", label: "r", slug: "event-missing", exists: false, definedBy: "event-a" },
     ]);
   });
 
@@ -80,7 +80,7 @@ describe("cache", () => {
     const file = join(root, "artifacts", "event", "event-a.v1.md");
     await writeFile(file, '---\nname: "A"\ntype: "Event"\nversion: 1\n---\n\n[b](/artifacts/event-b "-> to")\n');
     await utimes(file, new Date(), new Date(Date.now() + 5000)); // make the change visible even on coarse mtimes
-    expect(await rels("event-b")).toEqual([{ direction: "incoming", label: "to", slug: "event-a", exists: true }]);
+    expect(await rels("event-b")).toEqual([{ direction: "incoming", label: "to", slug: "event-a", exists: true, definedBy: "event-a" }]);
 
     await unlink(file);
     expect((await listArtifacts(index)).items.map((i) => i.slug)).toEqual(["event-b"]);

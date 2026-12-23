@@ -46,6 +46,10 @@ export function deleteArtifact(specsRoot: string, input: DeleteArtifactInput): P
     if (!index.get(slug)) throw new CommandError("not-found", `No artifact with slug "${slug}"`);
     const relationships = index.relationshipsOf(slug).filter((r) => r.exists);
 
+    // Only relationships defined in another artifact's file block deletion.
+    // Links in the artifact's own markdown are removed when the files are deleted.
+    const blocking = relationships.filter((r) => r.definedBy !== slug);
+
     // entry.file is now the full specsRoot-relative path, e.g. artifacts/entity/entity-a.v1.md
     const inGraph = new Set(index.all().map((e) => e.file));
     const specs = (await listSpecs(specsRoot)).map((s) => s.path);
@@ -71,7 +75,7 @@ export function deleteArtifact(specsRoot: string, input: DeleteArtifactInput): P
     }
     loose.sort();
 
-    const deletable = relationships.length === 0;
+    const deletable = blocking.length === 0;
     const result: DeleteArtifactResult = {
       slug,
       deletable,
@@ -83,10 +87,10 @@ export function deleteArtifact(specsRoot: string, input: DeleteArtifactInput): P
     };
     if (dryRun) return result;
     if (!deletable) {
-      const list = relationships.map((r) => `${r.direction} "${r.label}" ${r.slug}`).join(", ");
+      const list = blocking.map((r) => `${r.direction} "${r.label}" ${r.slug}`).join(", ");
       throw new CommandError(
         "conflict",
-        `Artifact "${slug}" is part of ${relationships.length} relationship(s) and cannot be deleted: ${list}`,
+        `Artifact "${slug}" is referenced by ${blocking.length} other artifact(s) and cannot be deleted: ${list}`,
       );
     }
     await Promise.all(own.map((path) => unlink(join(specsRoot, path))));

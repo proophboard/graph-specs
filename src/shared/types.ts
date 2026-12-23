@@ -82,6 +82,8 @@ export interface Relationship {
   slug: string;
   /** false if no artifact with this slug exists (dangling link). */
   exists: boolean;
+  /** Slug of the artifact whose file contains the Markdown link that created this relationship. */
+  definedBy: string;
 }
 
 export interface ArtifactSummary extends ArtifactMeta {

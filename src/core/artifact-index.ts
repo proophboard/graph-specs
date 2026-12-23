@@ -22,6 +22,8 @@ interface Edge {
   from: string;
   to: string;
   label: string;
+  /** Slug of the artifact whose file contains the Markdown link that created this edge. */
+  definedBy: string;
 }
 
 /** `<slug>.v<version>.md` */
@@ -74,10 +76,10 @@ export class ArtifactIndex {
 
   relationshipsOf(slug: string): Relationship[] {
     const outgoing = (this.byFrom.get(slug) ?? []).map(
-      (e): Relationship => ({ direction: "outgoing", label: e.label, slug: e.to, exists: this.entries.has(e.to) }),
+      (e): Relationship => ({ direction: "outgoing", label: e.label, slug: e.to, exists: this.entries.has(e.to), definedBy: e.definedBy }),
     );
     const incoming = (this.byTo.get(slug) ?? []).map(
-      (e): Relationship => ({ direction: "incoming", label: e.label, slug: e.from, exists: this.entries.has(e.from) }),
+      (e): Relationship => ({ direction: "incoming", label: e.label, slug: e.from, exists: this.entries.has(e.from), definedBy: e.definedBy }),
     );
     return [...outgoing, ...incoming].sort((a, b) => a.direction.localeCompare(b.direction));
   }
@@ -180,8 +182,8 @@ export class ArtifactIndex {
       for (const link of entry.links) {
         const edge: Edge =
           link.direction === "outgoing"
-            ? { from: entry.slug, to: link.slug, label: link.label }
-            : { from: link.slug, to: entry.slug, label: link.label };
+            ? { from: entry.slug, to: link.slug, label: link.label, definedBy: entry.slug }
+            : { from: link.slug, to: entry.slug, label: link.label, definedBy: entry.slug };
         edges.set(`${edge.from}\0${edge.to}\0${edge.label}`, edge);
       }
     }
