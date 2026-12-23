@@ -1,0 +1,790 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "prooph board GDD API",
+    "version": "1.0.0",
+    "description": "API for managing artifacts, types, tags, and stories"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4321",
+      "description": "Local development server"
+    }
+  ],
+  "paths": {
+    "/api/specs": {
+      "get": {
+        "summary": "List all specs",
+        "tags": ["Specs"],
+        "responses": {
+          "200": {
+            "description": "List of specs"
+          }
+        }
+      }
+    },
+    "/api/specs/{specPath}": {
+      "get": {
+        "summary": "Read a specific spec",
+        "tags": ["Specs"],
+        "parameters": [
+          {
+            "name": "specPath",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Spec content"
+          },
+          "404": {
+            "description": "Spec not found"
+          }
+        }
+      }
+    },
+    "/api/types": {
+      "get": {
+        "summary": "List all artifact types",
+        "tags": ["Artifact Types"],
+        "responses": {
+          "200": {
+            "description": "List of artifact types"
+          }
+        }
+      }
+    },
+    "/api/types/{name}/template": {
+      "get": {
+        "summary": "Get artifact type template",
+        "tags": ["Artifact Types"],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artifact type template"
+          },
+          "404": {
+            "description": "Template not found"
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "summary": "List all tags",
+        "tags": ["Tags"],
+        "responses": {
+          "200": {
+            "description": "List of tags"
+          }
+        }
+      }
+    },
+    "/api/stories": {
+      "get": {
+        "summary": "List all stories",
+        "tags": ["Stories"],
+        "responses": {
+          "200": {
+            "description": "List of stories"
+          }
+        }
+      }
+    },
+    "/api/stories/{id}": {
+      "get": {
+        "summary": "Get a specific story",
+        "tags": ["Stories"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Story ID in format <category>/<name>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Story details"
+          },
+          "404": {
+            "description": "Story not found"
+          }
+        }
+      }
+    },
+    "/api/artifacts": {
+      "get": {
+        "summary": "List all artifacts",
+        "tags": ["Artifacts"],
+        "parameters": [
+          {
+            "name": "filters",
+            "in": "query",
+            "schema": {
+              "type": "object"
+            },
+            "description": "Optional query parameters for filtering"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of artifacts"
+          }
+        }
+      }
+    },
+    "/api/artifacts/{slug}": {
+      "get": {
+        "summary": "Get a specific artifact",
+        "tags": ["Artifacts"],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artifact details"
+          },
+          "404": {
+            "description": "Artifact not found"
+          }
+        }
+      }
+    },
+    "/api/commands/add-artifact": {
+      "post": {
+        "summary": "Add a new artifact",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Artifact created"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/commands/add-artifact-type": {
+      "post": {
+        "summary": "Add a new artifact type",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Artifact type created"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/commands/update-artifact-type": {
+      "post": {
+        "summary": "Update an artifact type",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artifact type updated"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/change-artifact-type": {
+      "post": {
+        "summary": "Change an artifact's type",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artifact type changed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/rename-artifact-type": {
+      "post": {
+        "summary": "Rename an artifact type",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artifact type renamed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/delete-artifact-type": {
+      "post": {
+        "summary": "Delete an artifact type",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artifact type deleted"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/rename-artifact": {
+      "post": {
+        "summary": "Rename an artifact",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artifact renamed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/change-artifact-markdown": {
+      "post": {
+        "summary": "Change an artifact's markdown content",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artifact markdown changed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/delete-artifact": {
+      "post": {
+        "summary": "Delete an artifact",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Artifact deleted"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/add-tag": {
+      "post": {
+        "summary": "Add a new tag",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tag created"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/commands/update-tag": {
+      "post": {
+        "summary": "Update a tag",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tag updated"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/delete-tag": {
+      "post": {
+        "summary": "Delete a tag",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tag deleted"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/add-artifact-type-template": {
+      "post": {
+        "summary": "Add an artifact type template",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Template added"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/delete-artifact-type-template": {
+      "post": {
+        "summary": "Delete an artifact type template",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Template deleted"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/add-story": {
+      "post": {
+        "summary": "Add a new story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Story created"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/commands/change-story-description": {
+      "post": {
+        "summary": "Change a story's description",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Story description changed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/add-step": {
+      "post": {
+        "summary": "Add a step to a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Step added"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/update-step": {
+      "post": {
+        "summary": "Update a step in a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Step updated"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/remove-step": {
+      "post": {
+        "summary": "Remove a step from a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Step removed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/add-branch": {
+      "post": {
+        "summary": "Add a branch to a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Branch added"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/remove-branch": {
+      "post": {
+        "summary": "Remove a branch from a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Branch removed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/join-branch": {
+      "post": {
+        "summary": "Join branches in a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Branches joined"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/remove-join": {
+      "post": {
+        "summary": "Remove a join in a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Join removed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/set-story-finish": {
+      "post": {
+        "summary": "Set the finish point of a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Story finish set"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/commands/remove-story": {
+      "post": {
+        "summary": "Remove a story",
+        "tags": ["Commands"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Story removed"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    }
+  }
+}
