@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Command, HelpCircle, Laptop, Moon, Palette, Plus, Sun, X } from "lucide-react";
+import { Command, HelpCircle, Laptop, Moon, Palette, Plus, Sun, Wifi, WifiOff, X } from "lucide-react";
 import { ArtifactSearch, type ArtifactSearchHandle } from "./ArtifactSearch";
 import { CheatSheet } from "./CheatSheet";
 import { CommandPalette, type QuickActionId } from "./CommandPalette";
@@ -93,7 +93,7 @@ function ViewActions({ onCreate, searchRef }: {
 
 export function Topbar() {
   const route = useRoute();
-  const { bySlug, stories, loaded } = useData();
+  const { bySlug, stories, loaded, wsStatus } = useData();
   const { choice, setChoice } = useTheme();
   const [creating, setCreating] = useState<"artifact" | "type" | "tag" | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -172,6 +172,14 @@ export function Topbar() {
           >
             <Command size={19} aria-hidden />
           </button>
+          <div
+            className={`ws-status ${wsStatus}`}
+            title={`Live update: ${
+              wsStatus === "connected" ? "Connected" : wsStatus === "reconnecting" ? "Reconnecting..." : "Disconnected"
+            }`}
+          >
+            {wsStatus === "connected" ? <Wifi size={18} /> : <WifiOff size={18} />}
+          </div>
           <MenuButton label="Theme settings" icon={<Palette size={20} aria-hidden />}>
             {(close) => (
               <>

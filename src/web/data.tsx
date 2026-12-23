@@ -45,6 +45,8 @@ interface Data {
   tagConfigFor: (name: string) => TagConfigEntry | undefined;
   loaded: boolean;
   error: string | null;
+  /** WebSocket connection status */
+  wsStatus: "connected" | "reconnecting" | "error";
   /** Increments when a reload changed the data signature, so detail views know to refetch. */
   version: number;
   /** Reloads types, artifacts, tag configs, and stories; resolves with the fresh artifact list. */
@@ -61,6 +63,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [stories, setStories] = useState<StorySummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [wsStatus, setWsStatus] = useState<"connected" | "reconnecting" | "error">("reconnecting");
   const [version, setVersion] = useState(0);
   const latest = useRef(0);
   const lastDataSig = useRef("");
@@ -100,25 +103,89 @@ export function DataProvider({ children }: { children: ReactNode }) {
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let debounce: ReturnType<typeof setTimeout> | undefined;
+    let pingTimer: ReturnType<typeof setTimeout> | undefined;
+    let reconnectStartedAt: number | null = null;
+    let statusTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const updateStatus = (status: "connected" | "reconnecting" | "error") => {
+      setWsStatus(status);
+    };
 
     const connect = () => {
+      if (closed) return;
+      if (!reconnectStartedAt) reconnectStartedAt = Date.now();
+      
       const proto = location.protocol === "https:" ? "wss" : "ws";
       socket = new WebSocket(`${proto}://${location.host}/ws`);
+      socket.onopen = () => {
+        reconnectStartedAt = null;
+        clearTimeout(statusTimer);
+        updateStatus("connected");
+        // Recovering from a disconnect? Refresh to catch missed updates.
+        void refresh();
+        // Start heartbeat
+        heartbeat();
+      };
       socket.onmessage = (e) => {
         const event = JSON.parse(String(e.data)) as ServerEvent;
-        if (event.type !== "changed") return;
-        clearTimeout(debounce);
-        debounce = setTimeout(() => void refresh(), 150);
+        if (event.type === "changed") {
+          clearTimeout(debounce);
+          debounce = setTimeout(() => void refresh(), 150);
+        }
       };
       socket.onclose = () => {
-        if (!closed) timer = setTimeout(connect, 1000);
+        socket = null;
+        clearTimeout(pingTimer);
+        
+        if (!closed) {
+          const now = Date.now();
+          if (!reconnectStartedAt) reconnectStartedAt = now;
+          
+          if (now - reconnectStartedAt < 30000) {
+            updateStatus("reconnecting");
+            clearTimeout(statusTimer);
+            statusTimer = setTimeout(() => {
+              if (!closed && !socket) updateStatus("error");
+            }, 30000 - (now - reconnectStartedAt));
+          } else {
+            updateStatus("error");
+          }
+          
+          timer = setTimeout(connect, 1000);
+        }
+      };
+      socket.onerror = () => {
+        socket?.close();
       };
     };
+
+    const heartbeat = () => {
+      clearTimeout(pingTimer);
+      if (closed || !socket || socket.readyState !== WebSocket.OPEN) return;
+      // Send a high-level ping (not the protocol one, which JS can't send)
+      socket.send(JSON.stringify({ type: "ping" }));
+      pingTimer = setTimeout(heartbeat, 30000);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void refresh();
+        if (!socket || socket.readyState === WebSocket.CLOSED) {
+          connect();
+        }
+      }
+    };
+
     connect();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
       closed = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       clearTimeout(timer);
       clearTimeout(debounce);
+      clearTimeout(pingTimer);
+      clearTimeout(statusTimer);
       socket?.close();
     };
   }, [refresh]);
@@ -159,10 +226,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       tagConfigFor,
       loaded,
       error,
+      wsStatus,
       version,
       refresh,
     }),
-    [stableTypes, stableArtifacts, stableTagConfigs, stableStories, bySlug, typeFor, tagConfigFor, loaded, error, version, refresh],
+    [stableTypes, stableArtifacts, stableTagConfigs, stableStories, bySlug, typeFor, tagConfigFor, loaded, error, wsStatus, version, refresh],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -156,6 +156,15 @@ button { cursor: pointer; }
 .topbar-search-wrap { flex: 0 1 460px; display: flex; align-items: center; gap: 4px; }
 .topbar-search-wrap .input { flex: 1; }
 .top-menu { display: flex; align-items: center; gap: 4px; }
+.ws-status {
+  display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border-radius: var(--radius); color: hsl(var(--muted-foreground));
+  transition: color 0.2s;
+}
+.ws-status.connected { color: #22c55e; }
+.ws-status.reconnecting { color: #f97316; animation: ws-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.ws-status.error { color: #ef4444; }
+@keyframes ws-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 .workspace { display: grid; grid-template-columns: 56px 1fr auto; min-height: 0; }
 .leftbar {
   display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0;

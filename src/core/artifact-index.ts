@@ -89,6 +89,14 @@ export class ArtifactIndex {
     return splitFrontmatter(await readFile(join(this.specsRoot, entry.file), "utf8")).body;
   }
 
+  /**
+   * Forces the next `refresh()` to re-scan the file system. Use when a command
+   * changed several files and you want the very next query to be consistent.
+   */
+  clearCache(): void {
+    this.refreshedAt = -Infinity;
+  }
+
   private async doRefresh(): Promise<void> {
     const artifactsDir = join(this.specsRoot, "artifacts");
 

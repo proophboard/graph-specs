@@ -11,6 +11,7 @@ export interface SpecDocument extends SpecSummary {
 
 export type ServerEvent =
   | { type: "hello" }
+  | { type: "ping" }
   | { type: "changed"; path: string };
 
 /**

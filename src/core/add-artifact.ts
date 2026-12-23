@@ -1,9 +1,10 @@
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactMeta, ArtifactType } from "../shared/types.js";
 import { toKebabCase } from "./add-artifact-type.js";
 import { CommandError } from "./errors.js";
 import { readTemplate } from "./get-artifact-type-template.js";
+import { exclusive } from "./lock.js";
 
 export interface AddArtifactInput {
   name?: unknown;
@@ -103,52 +104,57 @@ export async function slugExists(specsRoot: string, slug: string): Promise<boole
  * overridden via `currentVersion` (from pb.gdd.json). Rejects if the artifact type does not exist or
  * an artifact with the same slug already exists (in any version).
  */
-export async function addArtifact(
+export function addArtifact(
   specsRoot: string,
   input: AddArtifactInput,
 ): Promise<ArtifactMeta & { file: string }> {
-  const { name, type: typeInput, content = "", currentVersion = "v1" } = input;
-  if (typeof name !== "string" || toKebabCase(name) === "") {
-    throw new CommandError("validation", "name is required and must contain letters or digits");
-  }
-  if (typeof typeInput !== "string" || toKebabCase(typeInput) === "") {
-    throw new CommandError("validation", "type is required");
-  }
-  if (typeof content !== "string") {
-    throw new CommandError("validation", "content must be a string");
-  }
+  return exclusive(async () => {
+    const { name, type: typeInput, content = "", currentVersion = "v1" } = input;
+    if (typeof name !== "string" || toKebabCase(name) === "") {
+      throw new CommandError("validation", "name is required and must contain letters or digits");
+    }
+    if (typeof typeInput !== "string" || toKebabCase(typeInput) === "") {
+      throw new CommandError("validation", "type is required");
+    }
+    if (typeof content !== "string") {
+      throw new CommandError("validation", "content must be a string");
+    }
 
-  const type = await findType(specsRoot, typeInput);
-  if (!type) {
-    throw new CommandError("validation", `Artifact type "${typeInput}" does not exist`);
-  }
+    const type = await findType(specsRoot, typeInput);
+    if (!type) {
+      throw new CommandError("validation", `Artifact type "${typeInput}" does not exist`);
+    }
 
-  // Auto-apply template: if the type has a template and no content was
-  // explicitly provided, seed the new artifact with the template markdown.
-  const typeKey = toKebabCase(type.name);
-  const effectiveContent =
-    typeof content === "string" && content !== ""
-      ? content
-      : (await readTemplate(specsRoot, typeKey)) ?? "";
+    // Auto-apply template: if the type has a template and no content was
+    // explicitly provided, seed the new artifact with the template markdown.
+    const typeKey = toKebabCase(type.name);
+    const effectiveContent =
+      typeof content === "string" && content !== ""
+        ? content
+        : (await readTemplate(specsRoot, typeKey)) ?? "";
 
-  const slug = artifactSlug(type.name, name);
-  // Extract the numeric version from the label (e.g. "v2" → 2) for the frontmatter field.
-  const versionNum = Number(currentVersion.slice(1));
-  const file = artifactPath(typeKey, slug, currentVersion);
-  const dir = join(specsRoot, artifactDir(typeKey));
-  const conflict = () =>
-    new CommandError("conflict", `An artifact named "${name.trim()}" already exists (slug "${slug}")`);
+    const slug = artifactSlug(type.name, name);
+    // Extract the numeric version from the label (e.g. "v2" → 2) for the frontmatter field.
+    const versionNum = Number(currentVersion.slice(1));
+    const file = artifactPath(typeKey, slug, currentVersion);
+    const dir = join(specsRoot, artifactDir(typeKey));
+    const conflict = () =>
+      new CommandError("conflict", `An artifact named "${name.trim()}" already exists (slug "${slug}")`);
 
-  if (await slugExists(specsRoot, slug)) throw conflict();
-  await mkdir(dir, { recursive: true });
-  try {
-    // "wx": never overwrite, even if a concurrent call created the file after the check above.
-    await writeFile(join(specsRoot, file), renderArtifact({ name: name.trim(), type: type.name, version: versionNum }, effectiveContent), {
-      flag: "wx",
-    });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EEXIST") throw conflict();
-    throw err;
-  }
-  return { name: name.trim(), slug, type: type.name, version: versionNum, file };
+    if (await slugExists(specsRoot, slug)) throw conflict();
+    await mkdir(dir, { recursive: true });
+    const path = join(specsRoot, file);
+    const tmp = `${path}.tmp`;
+    try {
+      // "wx": never overwrite, even if a concurrent call created the file after the check above.
+      await writeFile(tmp, renderArtifact({ name: name.trim(), type: type.name, version: versionNum }, effectiveContent), {
+        flag: "wx",
+      });
+      await rename(tmp, path);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") throw conflict();
+      throw err;
+    }
+    return { name: name.trim(), slug, type: type.name, version: versionNum, file };
+  });
 }

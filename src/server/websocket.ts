@@ -59,7 +59,10 @@ export class WebSocketHub {
     socket.on("close", drop);
     socket.on("error", drop);
     socket.on("data", (buf: Buffer) => {
-      const opcode = (buf[0] ?? 0) & 0x0f;
+      const first = buf[0] ?? 0;
+      const opcode = first & 0x0f;
+      const isMasked = ((buf[1] ?? 0) & 0x80) !== 0;
+
       if (opcode === 0x8) {
         // close: echo and end
         socket.end(Buffer.from([0x88, 0x00]));
@@ -67,6 +70,26 @@ export class WebSocketHub {
       } else if (opcode === 0x9) {
         // ping -> pong (control frames carry <126 bytes; we send an empty pong)
         socket.write(Buffer.from([0x8a, 0x00]));
+      } else if (opcode === 0x1 && isMasked) {
+        // text frame from client (masked)
+        try {
+          // Minimal unmasking to see if it's a ping message
+          const len = (buf[1] ?? 0) & 0x7f;
+          if (len < 126) {
+            const mask = buf.slice(2, 6);
+            const payload = buf.slice(6, 6 + len);
+            const unmasked = Buffer.alloc(len);
+            for (let i = 0; i < len; i++) {
+              unmasked[i] = payload[i]! ^ mask[i % 4]!;
+            }
+            const msg = JSON.parse(unmasked.toString("utf8"));
+            if (msg.type === "ping") {
+              socket.write(encodeTextFrame(JSON.stringify({ type: "ping" })));
+            }
+          }
+        } catch {
+          // ignore malformed JSON or other frames
+        }
       }
     });
   }

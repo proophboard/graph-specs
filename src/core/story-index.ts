@@ -55,6 +55,11 @@ export class StoryIndex {
     return this.sorted;
   }
 
+  /** Forces the next `refresh()` to re-scan the file system. */
+  clearCache(): void {
+    this.refreshedAt = -Infinity;
+  }
+
   get(id: string): StoryIndexEntry | undefined {
     return this.entries.get(id);
   }

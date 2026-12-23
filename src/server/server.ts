@@ -207,9 +207,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         }
         try {
           const input = typeof body === "object" && body !== null ? body : {};
-          return sendJson(res, handler.status, await handler.run(root, input));
+          const result = await handler.run(root, input);
+          index.clearCache();
+          storyIndex.clearCache();
+          hub.broadcast({ type: "changed", path: "" } satisfies ServerEvent);
+          return sendJson(res, handler.status, result);
         } catch (err) {
           if (err instanceof CommandError) {
+            console.error(err);
             return sendJson(res, ERROR_STATUS[err.code], { error: err.message });
           }
           throw err;
