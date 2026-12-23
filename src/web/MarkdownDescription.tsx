@@ -33,7 +33,7 @@ import rehypeRaw from "rehype-raw";
 import type { Plugin } from "unified";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { vscDarkPlus, vs } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { Check, Code, Copy, Link, Save, Table, X } from "lucide-react";
+import { Check, Code, Copy, Link, Maximize2, Minimize2, Save, Table, X } from "lucide-react";
 import { useTheme } from "./theme";
 import { TagBadge } from "./icons";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
@@ -342,6 +342,22 @@ export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, Mar
   const [replacement, setReplacement] = useState({ n: 0, text: "" });
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [editorEpoch, setEditorEpoch] = useState(0);
+
+  useEffect(() => {
+    if (editing) {
+      editorHandle.current?.getEditor()?.layout();
+    }
+  }, [expanded, editing]);
+
+  const toggleExpanded = useCallback(() => {
+    // Capture current draft to preserve it across a forced remount
+    const current = editorHandle.current?.getEditor()?.getValue() ?? contentRef.current;
+    setReplacement((r) => ({ n: r.n + 1, text: current }));
+    setExpanded((v) => !v);
+    setEditorEpoch((e) => e + 1); // force MarkdownEditor remount so Monaco recalculates layout
+  }, []);
 
   // Leave edit mode when the host swaps in a different content object
   // (e.g. navigating to another step), unless we're mid-edit on the same text.
@@ -576,7 +592,7 @@ export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, Mar
 
   if (editing && editable) {
     return (
-      <div className="mdd-editor-box">
+      <div className={`mdd-editor-box${expanded ? " expanded" : ""}`}>
         <div className="mdd-toolbar">
           <button
             type="button"
@@ -602,6 +618,14 @@ export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, Mar
           >
             <Link size={14} />
           </button>
+          <button
+            type="button"
+            className="md-tb-btn"
+            title={expanded ? "Contract" : "Expand"}
+            onClick={toggleExpanded}
+          >
+            {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
           <span className="mdd-toolbar-spacer" />
           {status === "saving" && <span className="md-status">Saving…</span>}
           {status === "error" && <span className="md-status error-text">Not saved</span>}
@@ -624,6 +648,7 @@ export const MarkdownDescriptionImpl = forwardRef<MarkdownDescriptionHandle, Mar
         </div>
         <Suspense fallback={<p className="muted">Loading editor…</p>}>
           <MarkdownEditor
+            key={editorEpoch}
             ref={editorHandle}
             initialValue={contentRef.current}
             line={1}

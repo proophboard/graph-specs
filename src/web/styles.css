@@ -1466,7 +1466,8 @@ dialog p { margin: 0; line-height: 1.5; }
 
 /* ── MarkdownDescription edit mode ─────────────────────────────────────────── */
 .mdd-editor-box { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.mdd-editor-box .md-editor { min-height: 160px; }
+.mdd-editor-box .md-editor { min-height: 160px; height: 160px; }
+.mdd-editor-box.expanded .md-editor { min-height: 320px; height: 320px; }
 .mdd-toolbar { display: flex; align-items: center; gap: 2px; }
 .mdd-toolbar-spacer { flex: 1; }
 .mdd-edit-btn {
