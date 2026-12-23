@@ -16,25 +16,34 @@ npx pb-gdd --help    # if not installed
 
 ### 1. Orient yourself
 
+Use standard filesystem tools to see what's available. The specs are typically located in a `specs/` directory (e.g. `specs/`). The location is configured in `./pb.gdd.json`
+
+```sh
+ls -R specs/artifacts/          # See all artifacts grouped by type
+cat specs/types/Service.json    # Check type configuration (color, icon)
+cat specs/tags/HotSpot.json     # Check tag configuration
+grep -r "#MyTag" specs/         # Find artifacts by tag
+```
+
+You can still use the CLI to get a JSON-ready list of types:
+
 ```sh
 pb-gdd list-artifact-types
 ```
 
-This lists every type (service, table, decision, …) with its name, color, and icon. You need the exact type names for subsequent commands.
+### 2. Read a specific artifact
+
+Read the Markdown file directly from the filesystem. This is much faster and token-efficient than using the CLI.
 
 ```sh
-pb-gdd list-artifacts --all --include-content
+cat specs/artifacts/service/my-service.v1.md
 ```
 
-Stream every artifact with its relationships and markdown body. Pipe through `jq` or process line-by-line (each line is one JSON object).
-
-### 2. Read a specific artifact
+If you need to see the relationships (incoming/outgoing) as calculated by the engine, use:
 
 ```sh
 pb-gdd get-artifact <slug>
 ```
-
-Returns the full markdown body, frontmatter, and all incoming/outgoing relationships as JSON.
 
 ### 3. Create an artifact
 
@@ -61,6 +70,8 @@ Edge labels and direction:
 [label](/artifacts/target-slug "edge label")      # outgoing, with label
 [label](/artifacts/target-slug "<- edge label")   # incoming (reverse direction)
 ```
+
+**Emphasis edge labels as they help to understand the graph!**
 
 **Validate link direction before writing.** The direction of an edge carries semantic meaning, as well as the edge label, and determines how the graph reads. Always ask: which artifact is the logical source of this relationship? Put the link in the source artifact as an outgoing link. If you need to mention a relationship inside the target artifact instead, use the `"<- label"` syntax to keep the source correct in the graph, but make sure that the edge label matches the link direction, see example.
 
@@ -103,17 +114,23 @@ Both commands update all links in the graph automatically. Use `--dry-run` to pr
 pb-gdd delete-artifact <slug>
 ```
 
-Fails if the artifact still has relationships. Remove or rewrite those links first. Use `--dry-run` to check.
+Fails if the artifact still has external relationships. Remove or rewrite those links first. Use `--dry-run` to check.
 
 ### 8. Work with artifact type templates
 
-A type can have an optional template — a markdown scaffold pre-filled into new artifacts of that type. Use `%% … %%` for fill-in placeholders and `%%optional%% … %%endoptional%%` for optional sections.
+A type can have an optional template — a markdown scaffold pre-filled into new artifacts of that type. Templates are stored in the type's JSON file or can be read via CLI.
 
 ```sh
-# See if a type has a template
+# See if a type has a template (via CLI)
 pb-gdd get-artifact-type-template "Read Model"
 
-# Set or replace the template
+# Or just check the type file
+cat specs/types/ReadModel.json
+```
+
+To set or replace the template, use the CLI:
+
+```sh
 pb-gdd add-artifact-type-template "Read Model" --content "## Projection Cases
 
 %%optional%%
@@ -138,8 +155,6 @@ pb-gdd delete-artifact-type-template "Read Model"
 - When you `add-artifact` without `--content`, the template is applied automatically as the initial content.
 - Every `change-artifact-markdown` call is validated against the template. It will fail if:
   - A required heading or fixed text is missing.
-  - A `%% placeholder %%` is left unfilled.
-  - The `%%optional%%` / `%%endoptional%%` markers are still present (remove them and either keep the section's content or drop it entirely).
 - Saving the artifact with the template content unchanged always passes — a new artifact can be committed as a placeholder right away.
 
 **When writing content for a templated artifact:**
@@ -150,13 +165,13 @@ pb-gdd delete-artifact-type-template "Read Model"
 
 ### 9. Manage tag configs (optional)
 
-Tags are plain `#Hashtag` words in a markdown body — no config needed to use them. A config adds a color, icon, and visual effects in the graph UI.
+Tags are plain `#Hashtag` words in a markdown body — no config needed to use them. A config adds a color, icon, and visual effects in the graph UI. You can see existing configs in `specs/tags/`.
 
 ```sh
-pb-gdd list-tags
+ls specs/tags/
 pb-gdd add-tag --name HotSpot --color red-500 --icon AlertCircle --effects pulse --effects override-color
-graph-specs update-tag --name HotSpot --color orange-400
-graph-specs delete-tag HotSpot
+pb-gdd update-tag --name HotSpot --color orange-400
+pb-gdd delete-tag HotSpot
 ```
 
 Tag names must start with a letter or underscore and contain only letters, digits, and underscores — matching the `#Hashtag` word in markdown.
@@ -183,5 +198,5 @@ Pass `--all` to have the CLI iterate all pages for you.
 ## Full command reference
 
 ```sh
-graph-specs --help
+pb-gdd --help
 ```
