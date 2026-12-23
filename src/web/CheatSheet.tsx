@@ -68,37 +68,19 @@ const SECTIONS: Section[] = [
           <strong>Template</strong> tab.
         </p>
         <p>
-          Use <code>%% … %%</code> for fill-in placeholders and{" "}
+          Use <code>%% … %%</code> for fill-in placeholders and{" "}<br/>
           <code>%%optional%% … %%endoptional%%</code> for sections that can be included or omitted entirely:
-        </p>
-        <pre className="cs-pre"><code>{`## Summary
-
-%% one-line description %%
-
-%%optional%%
-## Background
-
-%% context, if relevant %%
-%%endoptional%%`}</code></pre>
-        <p>
-          Placeholders are shown <span style={{ color: "var(--muted-foreground)", fontStyle: "italic" }}>muted</span>{" "}
-          in view mode so they stand out from real content.
         </p>
         <p>
           Every time you save a markdown edit, pb-gdd validates that:
         </p>
         <ul className="cs-list">
           <li>All required headings and fixed text are present and in order.</li>
-          <li>No <code>%% … %%</code> fill placeholders remain.</li>
           <li>
             The <code>%%optional%%</code> / <code>%%endoptional%%</code> markers are removed — keep the section's
             content in full or drop the whole block.
           </li>
         </ul>
-        <p>
-          Saving a freshly created artifact with the template content unchanged always passes, so you can commit a
-          placeholder right away without filling everything in.
-        </p>
       </>
     ),
   },
@@ -115,7 +97,7 @@ const SECTIONS: Section[] = [
           <strong>icon</strong>, and one or more <strong>visual effects</strong> that appear on the graph:
         </p>
         <ul className="cs-list">
-          <li><strong>Override color</strong> — replaces the type color on the node with the tag's color.</li>
+          <li><strong>Override color</strong> — replaces the node color with the tag's color.</li>
           <li><strong>Pulse</strong> — node background pulses; useful for open issues.</li>
           <li><strong>Dashed edges</strong> — incoming and outgoing edges become dashed.</li>
           <li><strong>Animated edges</strong> — dashes march; signals work-in-progress.</li>
@@ -135,7 +117,7 @@ const SECTIONS: Section[] = [
         </p>
         <pre className="cs-pre"><code>{`[optional label](/artifacts/other-artifact-slug)`}</code></pre>
         <p>
-          While editing, type <Kbd>/</Kbd> followed by an artifact name to trigger the autocomplete. Select an entry
+          While editing, type <Kbd>/a</Kbd> followed by an artifact name to trigger the autocomplete. Select an entry
           with <Kbd>↑</Kbd> <Kbd>↓</Kbd> and confirm with <Kbd>Enter</Kbd>. You can also create a new artifact
           inline from the autocomplete.
         </p>
