@@ -18,12 +18,11 @@ import { useGraphFilter } from "./useGraphFilter";
 const open = (slug: string | null, replace = false) => navigate({ view: "artifacts", id: slug }, { replace });
 
 export function ArtifactsView({ selected }: { selected: string | null }) {
-  const { artifacts, bySlug, types, loaded, error } = useData();
+  const { artifacts, bySlug, types, loaded, error, incomingSlug } = useData();
   const { filter, activeCount, toggleType, toggleCategoryTypes, addTag, removeTag, clearFilter } = useGraphFilter();
   const [creating, setCreating] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
   const [dialogSlug, setDialogSlug] = useState<string | null>(null);
-  const incomingSlug = useRef<string | null>(null);
   const panelRef = useRef<MarkdownPanelHandle>(null);
 
   // Apply type and tag filters to narrow down the visible artifact set.
@@ -112,25 +111,24 @@ export function ArtifactsView({ selected }: { selected: string | null }) {
           )}
         </div>
       </section>
-      {focus && focusMatchesFilter && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} incomingSlug={incomingSlug} onFocusGraph={() => {
+      {focus && focusMatchesFilter && <ArtifactSidebar key={focus.slug} slug={focus.slug} panelRef={panelRef} onFocusGraph={() => {
         document.querySelector<HTMLElement>(".graph")?.focus();
       }} onDeleteRequest={() => { setDialogSlug(focus.slug); setDialog("delete"); }} onEditRequest={() => { setDialogSlug(focus.slug); setDialog("edit"); }} />}
-      {creating && <NewArtifactDialog onClose={() => setCreating(false)} incomingSlug={incomingSlug} />}
-      {dialog === "edit" && dialogSlug && bySlug.get(dialogSlug) && <EditArtifactDialog slug={dialogSlug} name={bySlug.get(dialogSlug)!.name} type={bySlug.get(dialogSlug)!.type} incomingSlug={incomingSlug} onClose={() => setDialog(null)} />}
+      {creating && <NewArtifactDialog onClose={() => setCreating(false)} />}
+      {dialog === "edit" && dialogSlug && bySlug.get(dialogSlug) && <EditArtifactDialog slug={dialogSlug} name={bySlug.get(dialogSlug)!.name} type={bySlug.get(dialogSlug)!.type} onClose={() => setDialog(null)} />}
       {dialog === "delete" && dialogSlug && bySlug.get(dialogSlug) && <DeleteArtifactDialog slug={dialogSlug} name={bySlug.get(dialogSlug)!.name} onClose={() => setDialog(null)} />}
     </>
   );
 }
 
-function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteRequest, onEditRequest }: {
+function ArtifactSidebar({ slug, panelRef, onFocusGraph, onDeleteRequest, onEditRequest }: {
   slug: string;
   panelRef: React.RefObject<MarkdownPanelHandle | null>;
-  incomingSlug: React.MutableRefObject<string | null>;
   onFocusGraph?: () => void;
   onDeleteRequest?: () => void;
   onEditRequest?: () => void;
 }) {
-  const { version, bySlug, typeFor, tagConfigFor, refresh } = useData();
+  const { version, bySlug, typeFor, tagConfigFor, refresh, incomingSlug } = useData();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [localVersion, setLocalVersion] = useState(0);
@@ -226,8 +224,8 @@ function ArtifactSidebar({ slug, panelRef, incomingSlug, onFocusGraph, onDeleteR
   );
 }
 
-function EditArtifactDialog({ slug, name: currentName, type: currentType, incomingSlug, onClose }: { slug: string; name: string; type: string; incomingSlug: React.MutableRefObject<string | null>; onClose: () => void }) {
-  const { refresh, types } = useData();
+function EditArtifactDialog({ slug, name: currentName, type: currentType, onClose }: { slug: string; name: string; type: string; onClose: () => void }) {
+  const { refresh, types, incomingSlug } = useData();
   const toast = useToast();
   const [name, setName] = useState(currentName);
   const [type, setType] = useState(currentType);

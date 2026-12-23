@@ -13,12 +13,10 @@ interface Props {
   initialType?: string;
   /** Called instead of navigating to the new artifact (e.g. to link it from the editor). */
   onCreated?: (artifact: { name: string; slug: string }) => void;
-  /** Ref used to suppress the "redirect to first artifact" fallback while the new slug arrives in the index. */
-  incomingSlug?: MutableRefObject<string | null>;
 }
 
-export function NewArtifactDialog({ onClose, initialName = "", initialType, onCreated, incomingSlug }: Props) {
-  const { refresh, types } = useData();
+export function NewArtifactDialog({ onClose, initialName = "", initialType, onCreated }: Props) {
+  const { refresh, types, incomingSlug } = useData();
   const toast = useToast();
   const [name, setName] = useState(initialName);
   const [type, setType] = useState(initialType ?? types[0]?.name ?? "");
@@ -31,11 +29,11 @@ export function NewArtifactDialog({ onClose, initialName = "", initialType, onCr
     setError(null);
     try {
       const created = await api.addArtifact({ name, type });
+      incomingSlug.current = created.slug;
       await refresh();
       toast.success(`Created ${created.name}`);
       if (onCreated) onCreated(created);
       else {
-        if (incomingSlug) incomingSlug.current = created.slug;
         navigate({ view: "artifacts", id: created.slug });
       }
       onClose();

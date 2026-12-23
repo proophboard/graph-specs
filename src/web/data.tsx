@@ -49,6 +49,11 @@ interface Data {
   wsStatus: "connected" | "reconnecting" | "error";
   /** Increments when a reload changed the data signature, so detail views know to refetch. */
   version: number;
+  /**
+   * Ref used to suppress the "redirect to first artifact" fallback while the new slug arrives in the index.
+   * ArtifactsView reads this and clears it when the slug is found in the index.
+   */
+  incomingSlug: React.MutableRefObject<string | null>;
   /** Reloads types, artifacts, tag configs, and stories; resolves with the fresh artifact list. */
   refresh: () => Promise<ArtifactSummary[]>;
 }
@@ -65,6 +70,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<"connected" | "reconnecting" | "error">("reconnecting");
   const [version, setVersion] = useState(0);
+  const incomingSlug = useRef<string | null>(null);
   const latest = useRef(0);
   const lastDataSig = useRef("");
 
@@ -228,6 +234,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       error,
       wsStatus,
       version,
+      incomingSlug,
       refresh,
     }),
     [stableTypes, stableArtifacts, stableTagConfigs, stableStories, bySlug, typeFor, tagConfigFor, loaded, error, wsStatus, version, refresh],
